@@ -1,0 +1,2667 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Maki Maki • POS Caja & TV Cocina</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.75); }
+
+    @keyframes pulseUrgent {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.55); }
+      50% { box-shadow: 0 0 0 8px rgba(244, 63, 94, 0); }
+    }
+    .kds-first-card {
+      animation: pulseUrgent 2s infinite;
+    }
+    /* Cuadrícula fija de 4 columnas lado a lado en TV Cocina (1..4 arriba, 5+ abajo) */
+    #kds-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col select-none">
+
+  <!-- TOAST NOTIFICATIONS -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- MODAL CONTAINER -->
+  <div id="modal-backdrop" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div id="modal-content" class="bg-white text-slate-900 rounded-3xl shadow-2xl max-w-xl w-full p-5 sm:p-6 border border-slate-200 max-h-[92vh] overflow-y-auto"></div>
+  </div>
+
+  <!-- FLOATING RESTORE BAR BUTTON (ONLY WHEN TV FULLSCREEN IS COLLAPSED) -->
+  <button id="btn-restore-tv-header" onclick="toggleTvHeader(false)"
+    class="hidden fixed top-3 right-3 z-40 w-11 h-11 rounded-full bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-600 shadow-xl flex items-center justify-center text-lg transition"
+    title="Mostrar barra superior">
+    ⚙️
+  </button>
+
+  <!-- ===================================================================== -->
+  <!-- TOP NAVIGATION BAR (ADAPTS AUTOMATICALLY IN LOCKED KITCHEN TV MODE)   -->
+  <!-- ===================================================================== -->
+  <header id="app-header" class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
+    <div class="max-w-[1920px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      
+      <!-- Left: Business Switcher + Station Switcher (Caja / TV Cocina) -->
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+        
+        <!-- Business Switcher (Caja mode) -->
+        <div id="caja-biz-switcher" class="flex items-center bg-slate-800 p-1 rounded-2xl border border-slate-700 gap-1">
+          <button onclick="selectBusiness('makimaki')" id="btn-biz-makimaki"
+            class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black transition flex items-center gap-1.5 bg-rose-600 text-white shadow">
+            <span>🍣 Maki Maki</span>
+          </button>
+          <button onclick="selectBusiness('biz2')" id="btn-biz-biz2"
+            class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700">
+            <span id="lbl-biz2-name">🏪 Segundo Negocio</span>
+          </button>
+        </div>
+
+        <!-- Station Switcher: Tablet Caja vs TV Cocina -->
+        <div class="flex items-center bg-slate-800 p-1 rounded-2xl border border-slate-700 gap-1">
+          <button onclick="switchStation('caja')" id="btn-station-caja"
+            class="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5 bg-white text-slate-900 shadow">
+            <span>📱 Tablet Caja</span>
+          </button>
+          <button onclick="switchStation('cocina')" id="btn-station-cocina"
+            class="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700">
+            <span>📺 TV Cocina</span>
+            <span id="header-kds-badge" class="bg-amber-500 text-slate-950 text-[11px] font-black px-2 py-0.2 rounded-full">0</span>
+          </button>
+        </div>
+
+        <!-- Lock Kitchen Mode Button (Shown in TV Cocina view when unlocked) -->
+        <button onclick="activateLockedKitchenMode(true)" id="btn-lock-kitchen-tv"
+          class="hidden bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-xs font-extrabold px-3 py-2 rounded-2xl shadow transition flex items-center gap-1.5"
+          title="Oculta el botón de Caja y cualquier precio para dejar la TV exclusiva para Cocina">
+          <span>🔒 Bloquear en TV Cocina</span>
+        </button>
+      </div>
+
+      <!-- Right: Daily Rate (Caja only) + Room Sync + Form Link (Caja only) + Sound + TV Full -->
+      <div class="flex items-center gap-2 flex-wrap">
+        
+        <!-- Editable Daily Exchange Rate (Hidden in Kitchen or Locked Mode) -->
+        <div id="caja-rate-box" class="flex items-center gap-1.5 bg-slate-800 border border-emerald-500/50 rounded-2xl px-3 py-1.5">
+          <span class="text-[11px] font-extrabold uppercase text-emerald-400">Tasa Bs./$:</span>
+          <input type="number" step="0.01" min="0.01" id="input-daily-rate"
+            class="w-20 bg-slate-950 text-white font-black text-sm px-2 py-1 rounded-lg border border-slate-700 focus:border-emerald-400 outline-none text-right" />
+          <button onclick="applyDailyRate()"
+            class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-extrabold px-2.5 py-1 rounded-lg transition">
+            Aplicar
+          </button>
+        </div>
+
+        <!-- Real-time Sync Room Indicator -->
+        <button onclick="openRoomModal()"
+          class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-emerald-500/40 rounded-2xl px-3 py-2 text-xs font-bold text-slate-100 transition"
+          title="Ver código de sala y enlace directo para TV Cocina">
+          <span id="sync-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+          <span class="hidden sm:inline text-slate-400">Sala:</span>
+          <strong id="header-room-code" class="font-mono text-emerald-300">MAKIMAKI</strong>
+        </button>
+
+        <!-- Google Form Link Import (Caja only) -->
+        <button onclick="openGoogleFormModal()" id="btn-caja-gform"
+          class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold px-3 py-2 rounded-2xl transition flex items-center gap-1">
+          <span>🔗 Link Form</span>
+        </button>
+
+        <!-- Sound Toggle -->
+        <button onclick="toggleAudio()" id="btn-sound"
+          class="bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-extrabold px-3 py-2 rounded-2xl transition flex items-center gap-1">
+          <span id="sound-icon">🔔</span>
+          <span class="hidden md:inline" id="sound-text">Sonido</span>
+        </button>
+
+        <!-- TV Fullscreen Toggle (Kitchen view) -->
+        <button onclick="toggleTvHeader(true)" id="btn-tv-full"
+          class="hidden bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-bold px-2.5 py-2 rounded-2xl transition">
+          ⤢ TV Full
+        </button>
+
+        <!-- Subtle Unlock Button (ONLY visible when TV Kitchen Lock Mode is active) -->
+        <button onclick="openUnlockKitchenModal()" id="btn-unlock-kitchen-tv"
+          class="hidden bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-400 hover:text-white text-xs font-bold px-2.5 py-2 rounded-2xl transition"
+          title="Desbloquear pantalla (Solo administrador)">
+          🔓
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW A: TABLET CAJA (POS & CLOSURES)                                  -->
+  <!-- ===================================================================== -->
+  <main id="view-caja" class="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-5 py-4 flex flex-col gap-4">
+
+    <!-- Second Business Isolated Banner -->
+    <div id="biz2-strip" class="hidden bg-indigo-950 text-white rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow border border-indigo-700">
+      <div class="flex items-center gap-2 text-xs sm:text-sm">
+        <span class="bg-indigo-600 px-2.5 py-0.5 rounded-lg font-black uppercase text-[11px]">Caja Independiente</span>
+        <strong id="biz2-strip-title">Segundo Negocio</strong>
+        <span class="text-indigo-300 hidden sm:inline">• Ventas y cierres 100% separados de Maki Maki, conectado a la TV Cocina.</span>
+      </div>
+      <button onclick="openBiz2SetupModal()"
+        class="bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold px-3 py-1.5 rounded-xl transition">
+        ⚙️ Editar Nombre / Productos
+      </button>
+    </div>
+
+    <!-- 4 SEPARATED MAIN BUTTONS FOR CAJA -->
+    <nav class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+      <!-- 1. NUEVO PEDIDO -->
+      <button onclick="switchCajaTab('nuevo')" id="caja-tab-nuevo"
+        class="caja-nav-btn p-3.5 sm:p-4 rounded-2xl border-2 text-left transition flex items-center justify-between shadow-sm">
+        <div>
+          <span class="text-[11px] font-extrabold uppercase tracking-wider opacity-75 block">Tomar Orden</span>
+          <span class="text-base sm:text-lg font-black">➕ Nuevo Pedido</span>
+        </div>
+        <span class="text-2xl">🍱</span>
+      </button>
+
+      <!-- 2. COMANDAS -->
+      <button onclick="switchCajaTab('comandas')" id="caja-tab-comandas"
+        class="caja-nav-btn p-3.5 sm:p-4 rounded-2xl border-2 text-left transition flex items-center justify-between shadow-sm">
+        <div>
+          <span class="text-[11px] font-extrabold uppercase tracking-wider opacity-75 block">Notas de Entrega</span>
+          <span class="text-base sm:text-lg font-black">📋 Comandas</span>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span id="pill-prep-count" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">En cocina: 0</span>
+            <span id="pill-ready-count" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900">Listas: 0</span>
+          </div>
+        </div>
+        <span class="text-2xl">🧾</span>
+      </button>
+
+      <!-- 3. RESUMEN HOY -->
+      <button onclick="switchCajaTab('resumen')" id="caja-tab-resumen"
+        class="caja-nav-btn p-3.5 sm:p-4 rounded-2xl border-2 text-left transition flex items-center justify-between shadow-sm">
+        <div>
+          <span class="text-[11px] font-extrabold uppercase tracking-wider opacity-75 block">Caja del Día</span>
+          <span class="text-base sm:text-lg font-black">📊 Resumen Hoy</span>
+          <span id="pill-today-usd" class="text-xs font-black text-emerald-600 block mt-0.5">$0.00</span>
+        </div>
+        <span class="text-2xl">💵</span>
+      </button>
+
+      <!-- 4. HISTÓRICO -->
+      <button onclick="switchCajaTab('historico')" id="caja-tab-historico"
+        class="caja-nav-btn p-3.5 sm:p-4 rounded-2xl border-2 text-left transition flex items-center justify-between shadow-sm">
+        <div>
+          <span class="text-[11px] font-extrabold uppercase tracking-wider opacity-75 block">Cierres D / S / M / A</span>
+          <span class="text-base sm:text-lg font-black">🗂️ Histórico</span>
+        </div>
+        <span class="text-2xl">📅</span>
+      </button>
+    </nav>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: NUEVO PEDIDO                                                 -->
+    <!-- =================================================================== -->
+    <section id="section-nuevo" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      
+      <!-- LEFT COLUMN (7 COLS): GOOGLE FORM STEPS -->
+      <div class="lg:col-span-7 space-y-4">
+
+        <!-- STEP 1: CLIENTE & DELIVERY -->
+        <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-500 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs flex items-center justify-center font-black">1</span>
+              <span>Cliente y Entrega</span>
+            </h2>
+            <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <button type="button" onclick="setDeliveryMode(false)" id="btn-mode-local"
+                class="px-3 py-1 rounded-lg text-xs font-extrabold bg-slate-900 text-white transition">
+                🏪 Local / Retiro
+              </button>
+              <button type="button" onclick="setDeliveryMode(true)" id="btn-mode-delivery"
+                class="px-3 py-1 rounded-lg text-xs font-extrabold text-slate-600 hover:text-slate-900 transition">
+                🛵 Delivery
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Cliente</label>
+              <input type="text" id="field-client" placeholder="Nombre del cliente / mesa..."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-rose-500 focus:ring-2 focus:ring-rose-200 outline-none text-sm font-semibold" />
+            </div>
+
+            <!-- Zona del delivery -->
+            <div id="delivery-zone-wrapper" class="hidden">
+              <div class="flex items-center justify-between mb-1">
+                <label class="text-xs font-bold text-slate-700">Zona del delivery</label>
+                <button type="button" onclick="toggleOtrosBox('zona')"
+                  class="text-[11px] font-extrabold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-300">
+                  + Otros
+                </button>
+              </div>
+              <input type="text" id="field-delivery-zone" placeholder="Escribe la zona o dirección..."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 outline-none text-sm font-semibold" />
+            </div>
+          </div>
+
+          <!-- Inline Otros for Zona -->
+          <div id="otros-box-zona" class="hidden p-3 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row gap-2">
+            <input type="text" id="otros-input-zona" placeholder="Especificar otra zona / referencia..."
+              class="flex-1 px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-semibold outline-none" />
+            <button type="button" onclick="applyOtrosZona()"
+              class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">Aplicar</button>
+          </div>
+
+          <!-- Precio del Delivery (A - F + Otros) -->
+          <div id="delivery-prices-wrapper" class="hidden pt-2 border-t border-slate-100 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-slate-700">Precio del delivery:</span>
+              <button type="button" onclick="selectDeliveryFee(null)" class="text-xs font-bold text-slate-400 hover:text-rose-600 underline">
+                Quitar tarifa ($0)
+              </button>
+            </div>
+            <div id="grid-delivery-prices" class="grid grid-cols-4 sm:grid-cols-7 gap-2"></div>
+
+            <!-- Inline Otros for Delivery Fee -->
+            <div id="otros-box-delivery" class="hidden p-3 rounded-2xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row gap-2">
+              <input type="text" id="otros-input-deliv-label" value="Delivery Otros" placeholder="Detalle..."
+                class="flex-1 px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-semibold outline-none" />
+              <input type="number" step="0.01" min="0" id="otros-input-deliv-price" placeholder="Monto $"
+                class="w-full sm:w-32 px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-bold text-right outline-none" />
+              <button type="button" onclick="applyOtrosDelivery()"
+                class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">Aplicar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 2: PRODUCTOS + OPCIONES DE PRODUCTOS -->
+        <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-4">
+          <div>
+            <div class="flex items-center justify-between mb-2.5">
+              <h2 class="text-xs font-black uppercase tracking-wider text-rose-600 flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-rose-600 text-white text-xs flex items-center justify-center font-black">2</span>
+                <span>Productos</span>
+              </h2>
+              <span class="text-[11px] font-semibold text-slate-400">Toca para añadir a la comanda</span>
+            </div>
+            <div id="grid-products" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+
+            <!-- Inline Otros for Productos -->
+            <div id="otros-box-productos" class="hidden mt-3 p-3 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row gap-2">
+              <input type="text" id="otros-input-prod-name" placeholder="Otro producto o sugerencia..."
+                class="flex-1 px-3 py-2 rounded-xl border border-rose-300 bg-white text-xs font-semibold outline-none" />
+              <input type="number" step="0.01" min="0" id="otros-input-prod-price" placeholder="Precio $ (opcional)"
+                class="w-full sm:w-36 px-3 py-2 rounded-xl border border-rose-300 bg-white text-xs font-bold text-right outline-none" />
+              <button type="button" onclick="applyOtrosProducto()"
+                class="px-4 py-2 rounded-xl bg-rose-600 text-white font-extrabold text-xs">Agregar</button>
+            </div>
+          </div>
+
+          <!-- Nested Opciones de Productos -->
+          <div id="panel-product-options" class="pt-3.5 border-t border-slate-100 transition">
+            <div class="flex flex-wrap items-center justify-between gap-1 mb-2.5">
+              <h3 class="text-xs font-black uppercase tracking-wider text-amber-600">
+                ↳ Opciones de Productos (Se anidan debajo del producto activo)
+              </h3>
+              <span id="badge-active-product" class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                Ningún producto seleccionado
+              </span>
+            </div>
+            <div id="grid-product-options" class="grid grid-cols-3 sm:grid-cols-5 gap-2"></div>
+
+            <!-- Inline Otros for Opciones de Productos -->
+            <div id="otros-box-opciones_productos" class="hidden mt-3 p-3 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row gap-2">
+              <input type="text" id="otros-input-optprod-name" placeholder="Otra opción / topping / sugerencia..."
+                class="flex-1 px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-semibold outline-none" />
+              <input type="number" step="0.01" min="0" id="otros-input-optprod-price" placeholder="Extra $ (opcional)"
+                class="w-full sm:w-36 px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-bold text-right outline-none" />
+              <button type="button" onclick="applyOtrosOpcionProducto()"
+                class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">Anidar debajo</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 3: PROMOS + OPCIONES PROMOS -->
+        <div id="card-promos-section" class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-4">
+          <div>
+            <div class="flex items-center justify-between mb-2.5">
+              <h2 class="text-xs font-black uppercase tracking-wider text-purple-600 flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-purple-600 text-white text-xs flex items-center justify-center font-black">3</span>
+                <span>Promos</span>
+              </h2>
+              <span class="text-[11px] font-semibold text-slate-400">Toca para añadir promo</span>
+            </div>
+            <div id="grid-promos" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+
+            <!-- Inline Otros for Promos -->
+            <div id="otros-box-promos" class="hidden mt-3 p-3 rounded-2xl bg-purple-50 border border-purple-200 flex flex-col sm:flex-row gap-2">
+              <input type="text" id="otros-input-promo-name" placeholder="Otra promo o detalle..."
+                class="flex-1 px-3 py-2 rounded-xl border border-purple-300 bg-white text-xs font-semibold outline-none" />
+              <input type="number" step="0.01" min="0" id="otros-input-promo-price" placeholder="Precio $ (opcional)"
+                class="w-full sm:w-36 px-3 py-2 rounded-xl border border-purple-300 bg-white text-xs font-bold text-right outline-none" />
+              <button type="button" onclick="applyOtrosPromo()"
+                class="px-4 py-2 rounded-xl bg-purple-600 text-white font-extrabold text-xs">Agregar</button>
+            </div>
+          </div>
+
+          <!-- Nested Opciones Promos -->
+          <div id="panel-promo-options" class="pt-3.5 border-t border-slate-100">
+            <div class="flex flex-wrap items-center justify-between gap-1 mb-2.5">
+              <h3 class="text-xs font-black uppercase tracking-wider text-indigo-600">
+                ↳ Opciones Promos (Se anidan debajo de la promo activa)
+              </h3>
+              <span id="badge-active-promo" class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                Ninguna promo seleccionada
+              </span>
+            </div>
+            <div id="grid-promo-options" class="grid grid-cols-3 sm:grid-cols-4 gap-2"></div>
+
+            <!-- Inline Otros for Opciones Promos -->
+            <div id="otros-box-opciones_promos" class="hidden mt-3 p-3 rounded-2xl bg-indigo-50 border border-indigo-200 flex flex-col sm:flex-row gap-2">
+              <input type="text" id="otros-input-optpromo-name" placeholder="Otra opción de promo / sugerencia..."
+                class="flex-1 px-3 py-2 rounded-xl border border-indigo-300 bg-white text-xs font-semibold outline-none" />
+              <input type="number" step="0.01" min="0" id="otros-input-optpromo-price" placeholder="Extra $ (opcional)"
+                class="w-full sm:w-36 px-3 py-2 rounded-xl border border-indigo-300 bg-white text-xs font-bold text-right outline-none" />
+              <button type="button" onclick="applyOtrosOpcionPromo()"
+                class="px-4 py-2 rounded-xl bg-indigo-600 text-white font-extrabold text-xs">Anidar debajo</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 4: BEBIDAS (NO INVENTED DRINKS - ONLY NOTE + OTROS) -->
+        <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-black uppercase tracking-wider text-sky-700 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-sky-600 text-white text-xs flex items-center justify-center font-black">4</span>
+              <span>Bebidas</span>
+            </h2>
+            <button type="button" onclick="toggleOtrosBox('bebidas')"
+              class="px-3 py-1.5 rounded-xl border-2 border-dashed border-sky-400 bg-sky-50 hover:bg-sky-100 text-sky-900 font-extrabold text-xs transition">
+              + Otros (Escribir bebida / $ opcional)
+            </button>
+          </div>
+          <input type="text" id="field-drinks" placeholder="Nota de bebidas del cliente (opcional)..."
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-sky-500 outline-none text-sm font-semibold" />
+
+          <div id="otros-box-bebidas" class="hidden p-3 rounded-2xl bg-sky-50 border border-sky-200 flex flex-col sm:flex-row gap-2">
+            <input type="text" id="otros-input-drink-name" placeholder="Escribe la bebida..."
+              class="flex-1 px-3 py-2 rounded-xl border border-sky-300 bg-white text-xs font-semibold outline-none" />
+            <input type="number" step="0.01" min="0" id="otros-input-drink-price" placeholder="Monto $ (opcional)"
+              class="w-full sm:w-36 px-3 py-2 rounded-xl border border-sky-300 bg-white text-xs font-bold text-right outline-none" />
+            <button type="button" onclick="applyOtrosBebidas()"
+              class="px-4 py-2 rounded-xl bg-sky-600 text-white font-extrabold text-xs">Agregar</button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- RIGHT COLUMN (5 COLS): LIVE NOTA DE ENTREGA + MULTIPAGO + ENVIAR -->
+      <div class="lg:col-span-5 bg-white rounded-3xl shadow-md border border-slate-200 flex flex-col sticky top-20 overflow-hidden">
+        
+        <!-- Ticket Header -->
+        <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
+          <div>
+            <span id="ticket-biz-tag" class="text-[11px] font-black uppercase tracking-widest text-rose-400 block">MAKI MAKI • NOTA DE ENTREGA</span>
+            <h2 class="text-xl font-black">Comanda #<span id="ticket-next-num">1</span></h2>
+          </div>
+          <button type="button" onclick="resetDraftOrder()"
+            class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-rose-600 text-xs font-extrabold transition">
+            🗑️ Limpiar
+          </button>
+        </div>
+
+        <!-- Ticket Line Items -->
+        <div id="ticket-items-list" class="p-4 flex flex-col gap-2.5 max-h-[340px] overflow-y-auto border-b border-slate-200 bg-slate-50/40">
+          <div class="text-center py-10 text-slate-400 text-sm">
+            Selecciona un <strong>Producto</strong> o <strong>Promo</strong> a la izquierda para armar la comanda.
+          </div>
+        </div>
+
+        <!-- Totals & Next-Integer Bolívar Rounding -->
+        <div class="p-4 bg-white border-b border-slate-200 space-y-2">
+          <div class="flex justify-between text-xs font-bold text-slate-500">
+            <span>Subtotal Ítems:</span>
+            <span id="sum-subtotal-usd">$0.00</span>
+          </div>
+          <div class="flex justify-between text-xs font-bold text-slate-500">
+            <span>Delivery <span id="sum-deliv-code"></span>:</span>
+            <span id="sum-delivery-usd">$0.00</span>
+          </div>
+          <div class="flex justify-between items-baseline pt-2 border-t border-slate-100">
+            <span class="text-xs font-black uppercase text-slate-700">Total Referencial ($):</span>
+            <span id="sum-total-usd" class="text-2xl font-black text-slate-900">$0.00</span>
+          </div>
+
+          <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 space-y-1">
+            <div class="flex justify-between text-xs font-semibold text-emerald-800">
+              <span>En Bolívares (Tasa <span id="sum-rate-lbl">50.00</span>):</span>
+              <span id="sum-bs-exact">Bs. 0,00</span>
+            </div>
+            <div class="flex justify-between items-center pt-1 border-t border-emerald-200/80">
+              <span class="text-xs font-black text-emerald-950">A cobrar en Bs. (Redondeado al siguiente):</span>
+              <span id="sum-bs-rounded" class="text-base font-black bg-emerald-600 text-white px-2.5 py-0.5 rounded-lg">Bs. 0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Payment & Multipago Section -->
+        <div class="p-4 space-y-3 bg-slate-50/70">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black uppercase tracking-wider text-slate-700">Método de Pago</span>
+            <label class="inline-flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded-xl border border-slate-300 shadow-2xs">
+              <input type="checkbox" id="chk-multipago" onchange="toggleMultipagoMode()" class="w-4 h-4 accent-rose-600 rounded" />
+              <span class="text-xs font-extrabold text-slate-800">💳 Multipago</span>
+            </label>
+          </div>
+
+          <!-- Single Payment Buttons -->
+          <div id="box-single-pay" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <button type="button" onclick="chooseSinglePay('Divisas')" data-pay="Divisas"
+              class="pay-choice-btn p-2.5 rounded-xl border-2 text-xs font-extrabold text-left transition border-emerald-600 bg-emerald-50 text-emerald-950">
+              💵 Divisas ($)
+            </button>
+            <button type="button" onclick="chooseSinglePay('Zelle')" data-pay="Zelle"
+              class="pay-choice-btn p-2.5 rounded-xl border-2 text-xs font-extrabold text-left transition border-slate-200 bg-white text-slate-700">
+              📱 Zelle ($)
+            </button>
+            <button type="button" onclick="chooseSinglePay('Pago movil')" data-pay="Pago movil"
+              class="pay-choice-btn p-2.5 rounded-xl border-2 text-xs font-extrabold text-left transition border-slate-200 bg-white text-slate-700">
+              📲 Pago móvil (Bs.)
+            </button>
+            <button type="button" onclick="chooseSinglePay('Efectivo')" data-pay="Efectivo"
+              class="pay-choice-btn p-2.5 rounded-xl border-2 text-xs font-extrabold text-left transition border-slate-200 bg-white text-slate-700">
+              💴 Efectivo (Bs.)
+            </button>
+            <button type="button" onclick="chooseSinglePay('Otros')" data-pay="Otros"
+              class="pay-choice-btn p-2.5 rounded-xl border-2 text-xs font-extrabold text-left transition border-slate-200 bg-white text-slate-700 col-span-2">
+              + Otros
+            </button>
+          </div>
+
+          <!-- Single Payment "Otros" Details -->
+          <div id="box-single-pay-otros" class="hidden p-3 rounded-2xl bg-white border border-slate-300 space-y-2">
+            <input type="text" id="input-pay-otros-note" placeholder="Especificar método de pago..."
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold outline-none" />
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-slate-600">Contabilizar en:</span>
+              <select id="select-pay-otros-curr" class="px-2.5 py-1 rounded-lg border border-slate-300 font-bold bg-slate-50">
+                <option value="usd">Divisas ($)</option>
+                <option value="bs">Bolívares (Bs.)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Multipago Inputs -->
+          <div id="box-multipago" class="hidden p-3 rounded-2xl bg-white border border-slate-300 space-y-2.5">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-emerald-800 mb-0.5">💵 Divisas Efectivo ($)</label>
+                <input type="number" step="0.01" min="0" id="mp-usd-cash" oninput="refreshMultipagoBalance()" placeholder="0.00"
+                  class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-sm font-bold text-right" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-purple-800 mb-0.5">📱 Zelle ($)</label>
+                <input type="number" step="0.01" min="0" id="mp-usd-zelle" oninput="refreshMultipagoBalance()" placeholder="0.00"
+                  class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-sm font-bold text-right" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-blue-800 mb-0.5">📲 Pago móvil (Bs.)</label>
+                <input type="number" step="0.01" min="0" id="mp-bs-pm" oninput="refreshMultipagoBalance()" placeholder="0.00"
+                  class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-sm font-bold text-right" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-amber-800 mb-0.5">💴 Efectivo Bs. (Bs.)</label>
+                <input type="number" step="0.01" min="0" id="mp-bs-cash" oninput="refreshMultipagoBalance()" placeholder="0.00"
+                  class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-sm font-bold text-right" />
+              </div>
+            </div>
+            <div id="mp-balance-bar" class="p-2 rounded-xl bg-slate-100 text-xs font-extrabold flex justify-between items-center">
+              <span>Cubierto: $0.00</span>
+              <span class="text-rose-600">Resta: $0.00</span>
+            </div>
+          </div>
+
+          <!-- Send to Kitchen CTA -->
+          <button type="button" onclick="sendOrderToKitchen()"
+            class="w-full py-4 rounded-2xl bg-rose-600 hover:bg-rose-500 active:scale-[0.99] text-white font-black text-base sm:text-lg shadow-lg shadow-rose-600/30 transition flex items-center justify-center gap-2">
+            <span>🚀 Enviar a Cocina</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: COMANDAS (DELIVERY NOTES + KITCHEN/READY STATUS)             -->
+    <!-- =================================================================== -->
+    <section id="section-comandas" class="hidden space-y-4">
+      <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg sm:text-xl font-black text-slate-900">📋 Comandas del Día (Notas de Entrega)</h2>
+          <p class="text-xs text-slate-500">Detalle por ítem, total referencial en divisas y monto redondeado al bolívar siguiente.</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="filterComandas('all')" id="btn-flt-all"
+            class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-white">
+            Todas (<span id="cnt-all">0</span>)
+          </button>
+          <button onclick="filterComandas('preparing')" id="btn-flt-preparing"
+            class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+            🔥 En preparación en cocina (<span id="cnt-prep">0</span>)
+          </button>
+          <button onclick="filterComandas('ready')" id="btn-flt-ready"
+            class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300">
+            ✅ Listas / Despachadas (<span id="cnt-ready">0</span>)
+          </button>
+        </div>
+      </div>
+
+      <div id="grid-comandas-notes" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: RESUMEN HOY                                                  -->
+    <!-- =================================================================== -->
+    <section id="section-resumen" class="hidden space-y-4">
+      <!-- Top Hero Total Card -->
+      <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white rounded-3xl p-5 sm:p-6 shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <span class="text-xs font-black uppercase tracking-widest text-emerald-400">Venta Total del Día (Moneda Guía Divisas)</span>
+          <div id="resumen-hero-usd" class="text-4xl sm:text-5xl font-black mt-1">$0.00</div>
+          <p class="text-xs text-slate-300 mt-1.5">
+            Fecha: <strong id="resumen-date-label"></strong> • <strong id="resumen-total-orders">0</strong> comandas • Tasa: <strong id="resumen-rate-text">Bs. 50.00</strong>
+          </p>
+        </div>
+        <div class="bg-white/10 backdrop-blur rounded-2xl p-4 border border-white/15 min-w-[230px]">
+          <span class="text-[11px] font-black uppercase tracking-wider text-amber-300 block">🛵 Delivery Generado Hoy</span>
+          <div id="resumen-deliv-usd" class="text-2xl font-black text-white mt-0.5">$0.00</div>
+          <div id="resumen-deliv-bs" class="text-sm font-bold text-amber-200">Bs. 0</div>
+        </div>
+      </div>
+
+      <!-- Divisas vs Bolívares Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Divisas -->
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <h3 class="font-black text-base text-emerald-800">💵 Total en Divisas ($)</h3>
+            <span id="resumen-divisas-subtotal" class="text-lg font-black text-emerald-700">$0.00</span>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5">
+              <span class="text-xs font-bold text-emerald-800 block">Efectivo en Divisas</span>
+              <span id="resumen-cash-usd" class="text-2xl font-black text-emerald-950 mt-1 block">$0.00</span>
+            </div>
+            <div class="bg-purple-50 border border-purple-200 rounded-2xl p-3.5">
+              <span class="text-xs font-bold text-purple-800 block">Zelle</span>
+              <span id="resumen-zelle-usd" class="text-2xl font-black text-purple-950 mt-1 block">$0.00</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bolívares -->
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <h3 class="font-black text-base text-blue-800">🇻🇪 Total en Bolívares (Bs.)</h3>
+            <div class="text-right">
+              <span id="resumen-bs-subtotal" class="text-lg font-black text-blue-700 block">Bs. 0</span>
+              <span id="resumen-bs-usd-ref" class="text-[11px] font-bold text-slate-400">Ref. $0.00</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5">
+              <span class="text-xs font-bold text-amber-800 block">Bolívares en Efectivo</span>
+              <span id="resumen-cash-bs" class="text-xl font-black text-amber-950 mt-1 block">Bs. 0</span>
+              <span id="resumen-cash-bs-ref" class="text-xs font-semibold text-amber-700">Ref. $0.00</span>
+            </div>
+            <div class="bg-blue-50 border border-blue-200 rounded-2xl p-3.5">
+              <span class="text-xs font-bold text-blue-800 block">Pago Móvil</span>
+              <span id="resumen-pm-bs" class="text-xl font-black text-blue-950 mt-1 block">Bs. 0</span>
+              <span id="resumen-pm-bs-ref" class="text-xs font-semibold text-blue-700">Ref. $0.00</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Listado General de Comandas del Día -->
+      <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+        <h3 class="font-black text-base text-slate-800 mb-3">🧾 Listado General de Comandas de Hoy</h3>
+        <div id="table-resumen-orders" class="overflow-x-auto"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 4: HISTÓRICO DE COMANDAS (DIARIO, SEMANAL, MENSUAL, ANUAL)      -->
+    <!-- =================================================================== -->
+    <section id="section-historico" class="hidden space-y-4">
+      <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg sm:text-xl font-black text-slate-900">🗂️ Histórico de Comandas y Cierres</h2>
+          <p class="text-xs text-slate-500">Cierres consolidados con separación de Divisas, Bolívares y Delivery.</p>
+        </div>
+        <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200">
+          <button onclick="setHistoryTab('daily')" id="hist-btn-daily"
+            class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-rose-600 text-white shadow">Cierre Diario</button>
+          <button onclick="setHistoryTab('weekly')" id="hist-btn-weekly"
+            class="px-3.5 py-2 rounded-xl text-xs font-extrabold text-slate-700 hover:bg-white">Cierre Semanal</button>
+          <button onclick="setHistoryTab('monthly')" id="hist-btn-monthly"
+            class="px-3.5 py-2 rounded-xl text-xs font-extrabold text-slate-700 hover:bg-white">Cierre Mensual</button>
+          <button onclick="setHistoryTab('annual')" id="hist-btn-annual"
+            class="px-3.5 py-2 rounded-xl text-xs font-extrabold text-slate-700 hover:bg-white">Cierre Anual</button>
+        </div>
+      </div>
+
+      <div id="historico-cards-list" class="space-y-4"></div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW B: TV COCINA (KDS) - 4 COLUMNS, FIFO, ZERO PRICES OR PARENTHESES -->
+  <!-- ===================================================================== -->
+  <main id="view-cocina" class="hidden flex-1 bg-slate-950 text-white px-4 py-4 flex flex-col gap-4">
+    
+    <!-- KDS Top Sub-bar -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+        <h2 class="text-xl sm:text-2xl font-black tracking-tight flex items-center gap-2">
+          <span>👨‍🍳 COCINA EN VIVO</span>
+        </h2>
+        <button onclick="setKdsBizFilter('all')" id="kds-pill-all"
+          class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-slate-700 text-white border border-slate-500 transition">
+          Todas
+        </button>
+        <button onclick="setKdsBizFilter('makimaki')" id="kds-pill-mm"
+          class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-rose-600/30 text-rose-300 border border-rose-500/40 transition">
+          🍣 Maki Maki
+        </button>
+        <button onclick="setKdsBizFilter('biz2')" id="kds-pill-biz2"
+          class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 transition">
+          🏪 Segundo Negocio
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="setKdsFilter('pending')" id="kds-btn-pending"
+          class="px-4 py-2 rounded-xl font-black text-sm sm:text-base bg-amber-500 text-slate-950 shadow flex items-center gap-2 transition">
+          <span>🔥 Nuevos Pedidos</span>
+          <span id="kds-cnt-pending" class="bg-slate-950 text-amber-400 px-2.5 py-0.5 rounded-full text-sm font-black">0</span>
+        </button>
+        <button onclick="setKdsFilter('ready')" id="kds-btn-ready"
+          class="px-4 py-2 rounded-xl font-black text-sm sm:text-base bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 flex items-center gap-2 transition">
+          <span>✅ Pedidos Listos</span>
+          <span id="kds-cnt-ready" class="bg-emerald-500/20 text-emerald-300 px-2.5 py-0.5 rounded-full text-sm font-black">0</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 4-Column Horizontal FIFO Grid for TV (Always 4 columns side-by-side; #5+ wraps below) -->
+    <div class="w-full overflow-x-auto pb-2">
+      <div id="kds-cards-grid" class="min-w-[880px] items-stretch"></div>
+    </div>
+
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      updateDoc,
+      onSnapshot,
+      collection
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. STRICT GOOGLE FORMS DATA FOR MAKI MAKI (NO EXTRA INVENTED ITEMS)
+    // =========================================================================
+    const MAKI_MAKI_CATALOG = {
+      businessId: 'makimaki',
+      businessName: 'Maki Maki',
+      products: [
+        { id: 'p1', name: '10 makis', price: 5, label: '10 makis (5$)' },
+        { id: 'p2', name: '20 makis', price: 9, label: '20 makis (9$)' },
+        { id: 'p3', name: '40 makis', price: 15, label: '40 makis (15$)' },
+        { id: 'p4', name: '60 makis', price: 22, label: '60 makis (22$)' },
+        { id: 'p5', name: 'Ensalada cangrejo', price: 3, label: 'Ensalada cangrejo (3$)' },
+        { id: 'p6', name: 'Ensalada cangrejo y wakame', price: 4, label: 'Ensalada cangrejo y wakame (4$)' },
+        { id: 'p7', name: 'Takoyaki', price: 4, label: 'Takoyaki (4$)' }
+      ],
+      productOptions: [
+        { id: 'op1', name: 'Mixtos', price: 0, label: 'Mixtos' },
+        { id: 'op2', name: 'Frios', price: 0, label: 'Frios' },
+        { id: 'op3', name: 'Tempura', price: 0, label: 'Tempura' },
+        { id: 'op4', name: 'P/A', price: 0, label: 'P/A' },
+        { id: 'op5', name: 'Plátano', price: 0, label: 'Plátano' },
+        { id: 'op6', name: 'Aguacate', price: 0, label: 'Aguacate' },
+        { id: 'op7', name: 'T#1', price: 1, label: 'T#1 (1$)' },
+        { id: 'op8', name: 'T#2', price: 1, label: 'T#2 (1$)' },
+        { id: 'op9', name: 'T#3', price: 1, label: 'T#3 (1$)' }
+      ],
+      promos: [
+        { id: 'pr1', name: 'Promo X4', price: 10, label: 'Promo X4 (10$)' },
+        { id: 'pr2', name: 'Particular', price: 9, label: 'Particular (9$)' }
+      ],
+      promoOptions: [
+        { id: 'po1', name: 'Frio', price: 0, label: 'Frio' },
+        { id: 'po2', name: 'Tempura', price: 0, label: 'Tempura' },
+        { id: 'po3', name: 'Aguacate', price: 0, label: 'Aguacate' },
+        { id: 'po4', name: 'Plátano', price: 0, label: 'Plátano' },
+        { id: 'po5', name: 'T#1', price: 0, label: 'T#1' },
+        { id: 'po6', name: 'T#2', price: 0, label: 'T#2' },
+        { id: 'po7', name: 'T#3', price: 0, label: 'T#3' }
+      ],
+      deliveryPrices: [
+        { id: 'dA', code: 'A', price: 1.5, label: 'A (1.5$)' },
+        { id: 'dB', code: 'B', price: 2, label: 'B (2$)' },
+        { id: 'dC', code: 'C', price: 2.5, label: 'C (2.5$)' },
+        { id: 'dD', code: 'D', price: 3, label: 'D (3$)' },
+        { id: 'dE', code: 'E', price: 4, label: 'E (4$)' },
+        { id: 'dF', code: 'F', price: 5, label: 'F (5$)' }
+      ],
+      paymentMethods: ['Pago movil', 'Divisas', 'Efectivo', 'Zelle', 'Otros']
+    };
+
+    const DEFAULT_BIZ2_CATALOG = {
+      businessId: 'biz2',
+      businessName: 'Segundo Negocio',
+      products: [
+        { id: 'b2_1', name: 'Combo 1', price: 5, label: 'Combo 1 (5$)' },
+        { id: 'b2_2', name: 'Combo 2', price: 8, label: 'Combo 2 (8$)' }
+      ],
+      productOptions: [
+        { id: 'b2_o1', name: 'Extra', price: 1, label: 'Extra (1$)' }
+      ],
+      promos: [],
+      promoOptions: [],
+      deliveryPrices: MAKI_MAKI_CATALOG.deliveryPrices,
+      paymentMethods: ['Pago movil', 'Divisas', 'Efectivo', 'Zelle', 'Otros']
+    };
+
+    // =========================================================================
+    // 2. STATE & REAL-TIME SYNC (FIRESTORE CLOUD + BROADCASTCHANNEL FALLBACK)
+    // =========================================================================
+    const urlParams = new URLSearchParams(window.location.search);
+    const defaultRoom = (urlParams.get('room') || urlParams.get('sala') || 'MAKIMAKI')
+      .trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'MAKIMAKI';
+    const isLockedFromUrl = urlParams.get('kds') === '1' || urlParams.get('lock') === 'kitchen' || urlParams.get('lock') === '1' || urlParams.get('mode') === 'tv';
+
+    const state = {
+      station: isLockedFromUrl ? 'cocina' : 'caja', // 'caja' | 'cocina'
+      lockedKitchenMode: isLockedFromUrl,
+      business: 'makimaki', // 'makimaki' | 'biz2'
+      cajaTab: 'nuevo', // 'nuevo' | 'comandas' | 'resumen' | 'historico'
+      comandasFilter: 'all', // 'all' | 'preparing' | 'ready'
+      historyTab: 'daily', // 'daily' | 'weekly' | 'monthly' | 'annual'
+      kdsFilter: 'pending', // 'pending' | 'ready'
+      kdsBizFilter: 'all', // 'all' | 'makimaki' | 'biz2'
+      soundOn: true,
+      room: defaultRoom,
+      rates: {
+        makimaki: 50.00,
+        biz2: 50.00
+      },
+      biz2Catalog: JSON.parse(JSON.stringify(DEFAULT_BIZ2_CATALOG)),
+      orders: [],
+      draft: {
+        items: [],
+        activeProductUid: null,
+        activePromoUid: null,
+        isDelivery: false,
+        deliveryFee: null,
+        singlePay: 'Divisas',
+        multipago: false
+      },
+      cloudReady: false,
+      initialSnapshotLoaded: false
+    };
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'makimaki-pos-default';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let unsubOrders = null;
+    let unsubSettings = null;
+    const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('makimaki_pos_kds_sync_v1') : null;
+
+    function setSyncIndicator(ok) {
+      state.cloudReady = ok;
+      const dot = document.getElementById('sync-dot');
+      const codeEl = document.getElementById('header-room-code');
+      if (codeEl) codeEl.textContent = state.room;
+      if (dot) {
+        dot.className = ok
+          ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]'
+          : 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+      }
+    }
+
+    async function initRealtimeCloud() {
+      try {
+        if (typeof __firebase_config === 'undefined') {
+          setSyncIndicator(false);
+          return;
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+        if (!currentUser) return;
+
+        subscribeToRoom(state.room);
+      } catch (err) {
+        console.error('Error iniciando sincronización:', err);
+        setSyncIndicator(false);
+      }
+    }
+
+    function subscribeToRoom(roomCode) {
+      if (!db || !currentUser) return;
+      if (unsubOrders) { unsubOrders(); unsubOrders = null; }
+      if (unsubSettings) { unsubSettings(); unsubSettings = null; }
+
+      state.initialSnapshotLoaded = false;
+      const ordersColName = `orders_${roomCode}`;
+      const ordersRef = collection(db, 'artifacts', appId, 'public', 'data', ordersColName);
+      const settingsDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'room_settings', roomCode);
+
+      unsubSettings = onSnapshot(
+        settingsDocRef,
+        (snap) => {
+          setSyncIndicator(true);
+          if (snap.exists()) {
+            const data = snap.data();
+            if (data.rates) {
+              if (data.rates.makimaki) state.rates.makimaki = Number(data.rates.makimaki);
+              if (data.rates.biz2) state.rates.biz2 = Number(data.rates.biz2);
+              const rateInp = document.getElementById('input-daily-rate');
+              if (rateInp && document.activeElement !== rateInp) {
+                rateInp.value = activeRate().toFixed(2);
+              }
+            }
+            if (data.biz2Catalog) {
+              state.biz2Catalog = data.biz2Catalog;
+            }
+            renderAll();
+          }
+        },
+        () => setSyncIndicator(false)
+      );
+
+      unsubOrders = onSnapshot(
+        ordersRef,
+        (snapshot) => {
+          setSyncIndicator(true);
+          const prevMap = new Map(state.orders.map(o => [o.id, o]));
+          const nextOrders = [];
+
+          snapshot.forEach((docSnap) => {
+            const ord = docSnap.data();
+            if (ord && ord.id) {
+              nextOrders.push(ord);
+              if (state.initialSnapshotLoaded) {
+                const prev = prevMap.get(ord.id);
+                if (!prev && ord.status === 'preparing') {
+                  playChime('new_order');
+                  if (state.station === 'cocina') {
+                    toast(`🔔 ¡Nuevo Pedido #${ord.orderNumber} (${stripAllPricesForKitchen(ord.businessName)}) en Cocina!`, 'warning');
+                  }
+                }
+                if (prev && prev.status === 'preparing' && ord.status === 'ready') {
+                  playChime('order_ready');
+                  if (state.station === 'caja' && !state.lockedKitchenMode) {
+                    toast(`✅ ¡Pedido #${ord.orderNumber} (${ord.clientName}) LISTO en Cocina!`, 'success');
+                  }
+                }
+              }
+            }
+          });
+
+          nextOrders.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+          state.orders = nextOrders;
+          state.initialSnapshotLoaded = true;
+          renderAll();
+        },
+        () => setSyncIndicator(false)
+      );
+    }
+
+    async function cloudSaveOrder(orderObj) {
+      if (bc) bc.postMessage({ type: 'SYNC_ORDERS', orders: state.orders, event: 'new_order', targetOrder: orderObj });
+      if (!db || !currentUser) return;
+      try {
+        const ordersColName = `orders_${state.room}`;
+        const orderDocRef = doc(db, 'artifacts', appId, 'public', 'data', ordersColName, orderObj.id);
+        await setDoc(orderDocRef, orderObj);
+      } catch (err) {
+        console.error('Error guardando comanda:', err);
+      }
+    }
+
+    async function cloudUpdateOrderStatus(orderId, status, readyAt) {
+      const targetOrder = state.orders.find(o => o.id === orderId);
+      if (bc) bc.postMessage({ type: 'SYNC_ORDERS', orders: state.orders, event: status, targetOrder });
+      if (!db || !currentUser) return;
+      try {
+        const ordersColName = `orders_${state.room}`;
+        const orderDocRef = doc(db, 'artifacts', appId, 'public', 'data', ordersColName, orderId);
+        const patch = { status };
+        if (readyAt) patch.readyAt = readyAt;
+        await updateDoc(orderDocRef, patch);
+      } catch (err) {
+        console.error('Error actualizando estado:', err);
+      }
+    }
+
+    async function cloudSaveRoomSettings() {
+      if (!db || !currentUser) return;
+      try {
+        const settingsDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'room_settings', state.room);
+        await setDoc(settingsDocRef, {
+          rates: state.rates,
+          biz2Catalog: state.biz2Catalog,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      } catch (err) {
+        console.error('Error guardando configuración:', err);
+      }
+    }
+
+    if (bc) {
+      bc.onmessage = (ev) => {
+        if (ev.data && ev.data.type === 'SYNC_ORDERS') {
+          if (!db) {
+            state.orders = ev.data.orders || [];
+            renderAll();
+          }
+          if (ev.data.event === 'new_order' && state.station === 'cocina') {
+            playChime('new_order');
+            if (ev.data.targetOrder) {
+              toast(`🔔 ¡Nuevo Pedido #${ev.data.targetOrder.orderNumber} en Cocina!`, 'warning');
+            }
+          }
+          if (ev.data.event === 'ready' && state.station === 'caja' && !state.lockedKitchenMode) {
+            playChime('order_ready');
+            if (ev.data.targetOrder) {
+              toast(`✅ ¡Pedido #${ev.data.targetOrder.orderNumber} (${ev.data.targetOrder.clientName}) LISTO en Cocina!`, 'success');
+            }
+          }
+        }
+      };
+    }
+
+    // =========================================================================
+    // 3. WEB AUDIO API CHIMES
+    // =========================================================================
+    let audioCtx = null;
+    function unlockAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playChime(type) {
+      if (!state.soundOn) return;
+      try {
+        unlockAudio();
+        if (!audioCtx) return;
+        const t = audioCtx.currentTime;
+        const freqs = type === 'new_order' ? [659.25, 880, 1046.5] : [523.25, 659.25, 783.99, 1046.5];
+        freqs.forEach((f, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type === 'new_order' ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(f, t + i * 0.12);
+          gain.gain.setValueAtTime(0.001, t + i * 0.12);
+          gain.gain.exponentialRampToValueAtTime(0.35, t + i * 0.12 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.12 + 0.32);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(t + i * 0.12);
+          osc.stop(t + i * 0.12 + 0.34);
+        });
+      } catch (_) {}
+    }
+
+    function toggleAudio() {
+      unlockAudio();
+      state.soundOn = !state.soundOn;
+      document.getElementById('sound-icon').textContent = state.soundOn ? '🔔' : '🔕';
+      document.getElementById('sound-text').textContent = state.soundOn ? 'Sonido' : 'Mudo';
+      if (state.soundOn) {
+        playChime('order_ready');
+        toast('Alertas sonoras activadas', 'success');
+      }
+    }
+
+    // =========================================================================
+    // 4. CURRENCY, ROUNDING & CATALOG HELPERS
+    // =========================================================================
+    function activeCatalog() {
+      return state.business === 'biz2' ? state.biz2Catalog : MAKI_MAKI_CATALOG;
+    }
+
+    function activeRate() {
+      return state.rates[state.business] || 50.00;
+    }
+
+    function fmtUsd(n) {
+      return '$' + (Number(n) || 0).toFixed(2);
+    }
+
+    function fmtBsExact(n) {
+      return 'Bs. ' + (Number(n) || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function fmtBsNextInt(n) {
+      const val = Math.ceil((Number(n) || 0) - 1e-9);
+      return 'Bs. ' + val.toLocaleString('es-VE', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    }
+
+    function calcBsNextInt(usd, rate) {
+      const exact = Number((usd * rate).toFixed(2));
+      const hasDecimals = Math.abs(exact - Math.floor(exact)) > 0.001;
+      const rounded = hasDecimals ? Math.ceil(exact) : Math.round(exact);
+      return { exact, hasDecimals, rounded };
+    }
+
+    function applyDailyRate() {
+      const val = parseFloat(document.getElementById('input-daily-rate').value);
+      if (!val || val <= 0) {
+        toast('Ingresa una tasa válida mayor a 0', 'error');
+        return;
+      }
+      state.rates[state.business] = val;
+      cloudSaveRoomSettings();
+      renderAll();
+      toast(`Tasa del día actualizada: Bs. ${val.toFixed(2)} por $1`, 'success');
+    }
+
+    // =========================================================================
+    // 5. STATION SWITCHING & LOCKED KITCHEN TV MODE
+    // =========================================================================
+    function switchStation(station) {
+      if (state.lockedKitchenMode && station === 'caja') {
+        return;
+      }
+      unlockAudio();
+      state.station = station;
+      const viewCaja = document.getElementById('view-caja');
+      const viewCocina = document.getElementById('view-cocina');
+      const btnCaja = document.getElementById('btn-station-caja');
+      const btnCocina = document.getElementById('btn-station-cocina');
+      const rateBox = document.getElementById('caja-rate-box');
+      const gformBtn = document.getElementById('btn-caja-gform');
+      const bizSwitcher = document.getElementById('caja-biz-switcher');
+      const lockBtn = document.getElementById('btn-lock-kitchen-tv');
+      const unlockBtn = document.getElementById('btn-unlock-kitchen-tv');
+      const tvFullBtn = document.getElementById('btn-tv-full');
+
+      if (station === 'caja') {
+        viewCaja.classList.remove('hidden');
+        viewCocina.classList.add('hidden');
+        document.body.className = 'bg-slate-100 text-slate-900 min-h-screen flex flex-col select-none';
+        btnCaja.classList.remove('hidden');
+        btnCaja.className = 'px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5 bg-white text-slate-900 shadow';
+        btnCocina.className = 'px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700';
+        rateBox.classList.remove('hidden');
+        gformBtn.classList.remove('hidden');
+        bizSwitcher.classList.remove('hidden');
+        lockBtn.classList.add('hidden');
+        unlockBtn.classList.add('hidden');
+        tvFullBtn.classList.add('hidden');
+      } else {
+        viewCaja.classList.add('hidden');
+        viewCocina.classList.remove('hidden');
+        document.body.className = 'bg-slate-950 text-white min-h-screen flex flex-col select-none';
+        btnCocina.className = 'px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5 bg-amber-500 text-slate-950 shadow';
+
+        rateBox.classList.add('hidden');
+        gformBtn.classList.add('hidden');
+        bizSwitcher.classList.add('hidden');
+        tvFullBtn.classList.remove('hidden');
+
+        if (state.lockedKitchenMode) {
+          btnCaja.classList.add('hidden');
+          lockBtn.classList.add('hidden');
+          unlockBtn.classList.remove('hidden');
+        } else {
+          btnCaja.classList.remove('hidden');
+          btnCaja.className = 'px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700';
+          lockBtn.classList.remove('hidden');
+          unlockBtn.classList.add('hidden');
+        }
+      }
+      renderAll();
+    }
+
+    function activateLockedKitchenMode(enable) {
+      state.lockedKitchenMode = enable;
+      if (enable) {
+        switchStation('cocina');
+        toast('🔒 Pantalla bloqueada en modo TV Cocina (Botón Caja oculto)', 'info');
+      } else {
+        switchStation('cocina');
+        toast('🔓 Modo TV Cocina desbloqueado', 'success');
+      }
+    }
+
+    function openUnlockKitchenModal() {
+      showModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="text-lg font-black text-slate-900">🔓 Desbloquear Pantalla de TV Cocina</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 font-bold text-xl">&times;</button>
+          </div>
+          <p class="text-xs text-slate-600">
+            ¿Deseas volver a mostrar el botón de <strong>Tablet Caja</strong> en este dispositivo?
+          </p>
+          <div class="flex justify-end gap-2">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600">Mantener Bloqueado</button>
+            <button onclick="confirmUnlockKitchen()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">Desbloquear</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function confirmUnlockKitchen() {
+      closeModal();
+      activateLockedKitchenMode(false);
+    }
+
+    function toggleTvHeader(collapse) {
+      const header = document.getElementById('app-header');
+      const restoreBtn = document.getElementById('btn-restore-tv-header');
+      if (collapse) {
+        header.classList.add('hidden');
+        restoreBtn.classList.remove('hidden');
+      } else {
+        header.classList.remove('hidden');
+        restoreBtn.classList.add('hidden');
+      }
+    }
+
+    function selectBusiness(biz) {
+      state.business = biz;
+      const btnMM = document.getElementById('btn-biz-makimaki');
+      const btnB2 = document.getElementById('btn-biz-biz2');
+      const strip = document.getElementById('biz2-strip');
+
+      if (biz === 'makimaki') {
+        btnMM.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black transition flex items-center gap-1.5 bg-rose-600 text-white shadow';
+        btnB2.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700';
+        strip.classList.add('hidden');
+      } else {
+        btnB2.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black transition flex items-center gap-1.5 bg-indigo-600 text-white shadow';
+        btnMM.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700';
+        strip.classList.remove('hidden');
+      }
+
+      document.getElementById('input-daily-rate').value = activeRate().toFixed(2);
+      resetDraftOrder(true);
+      renderAll();
+    }
+
+    function switchCajaTab(tab) {
+      state.cajaTab = tab;
+      const tabs = ['nuevo', 'comandas', 'resumen', 'historico'];
+      tabs.forEach(t => {
+        const sec = document.getElementById('section-' + t);
+        const btn = document.getElementById('caja-tab-' + t);
+        if (t === tab) {
+          sec.classList.remove('hidden');
+          btn.className = 'caja-nav-btn p-3.5 sm:p-4 rounded-2xl border-2 border-rose-600 bg-rose-600 text-white text-left transition flex items-center justify-between shadow-md';
+        } else {
+          sec.classList.add('hidden');
+          btn.className = 'caja-nav-btn p-3.5 sm:p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-slate-300 text-slate-900 text-left transition flex items-center justify-between shadow-sm';
+        }
+      });
+      renderAll();
+    }
+
+    // =========================================================================
+    // 6. ORDER BUILDER: PRODUCTS, NESTED OPTIONS, DELIVERY, BEBIDAS & OTROS
+    // =========================================================================
+    function setDeliveryMode(isDeliv) {
+      state.draft.isDelivery = isDeliv;
+      const btnLocal = document.getElementById('btn-mode-local');
+      const btnDeliv = document.getElementById('btn-mode-delivery');
+      const zoneWrap = document.getElementById('delivery-zone-wrapper');
+      const pricesWrap = document.getElementById('delivery-prices-wrapper');
+
+      if (isDeliv) {
+        btnDeliv.className = 'px-3 py-1 rounded-lg text-xs font-extrabold bg-amber-500 text-slate-950 transition';
+        btnLocal.className = 'px-3 py-1 rounded-lg text-xs font-extrabold text-slate-600 hover:text-slate-900 transition';
+        zoneWrap.classList.remove('hidden');
+        pricesWrap.classList.remove('hidden');
+      } else {
+        btnLocal.className = 'px-3 py-1 rounded-lg text-xs font-extrabold bg-slate-900 text-white transition';
+        btnDeliv.className = 'px-3 py-1 rounded-lg text-xs font-extrabold text-slate-600 hover:text-slate-900 transition';
+        zoneWrap.classList.add('hidden');
+        pricesWrap.classList.add('hidden');
+        state.draft.deliveryFee = null;
+        document.getElementById('field-delivery-zone').value = '';
+      }
+      renderDeliveryFeeGrid();
+      renderTicketPreview();
+    }
+
+    function selectDeliveryFee(feeObj) {
+      state.draft.deliveryFee = feeObj;
+      renderDeliveryFeeGrid();
+      renderTicketPreview();
+    }
+
+    function addProductItem(prod) {
+      unlockAudio();
+      const uid = 'it_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      state.draft.items.push({
+        uid,
+        type: 'product',
+        name: prod.name,
+        basePrice: Number(prod.price) || 0,
+        options: []
+      });
+      state.draft.activeProductUid = uid;
+      renderTicketPreview();
+    }
+
+    function addPromoItem(promo) {
+      unlockAudio();
+      const uid = 'it_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      state.draft.items.push({
+        uid,
+        type: 'promo',
+        name: promo.name,
+        basePrice: Number(promo.price) || 0,
+        options: []
+      });
+      state.draft.activePromoUid = uid;
+      renderTicketPreview();
+    }
+
+    function addNestedOption(opt, targetType) {
+      unlockAudio();
+      const targetUid = targetType === 'promo' ? state.draft.activePromoUid : state.draft.activeProductUid;
+      let target = state.draft.items.find(i => i.uid === targetUid && i.type === targetType);
+
+      if (!target) {
+        target = [...state.draft.items].reverse().find(i => i.type === targetType);
+      }
+
+      if (!target) {
+        toast(`Primero selecciona un ${targetType === 'promo' ? 'Promo' : 'Producto'} para agregar "${opt.name}"`, 'warning');
+        return;
+      }
+
+      if (targetType === 'promo') state.draft.activePromoUid = target.uid;
+      else state.draft.activeProductUid = target.uid;
+
+      target.options.push({
+        name: opt.name,
+        price: Number(opt.price) || 0
+      });
+      renderTicketPreview();
+    }
+
+    function focusTicketItem(uid) {
+      const it = state.draft.items.find(i => i.uid === uid);
+      if (!it) return;
+      if (it.type === 'product') state.draft.activeProductUid = uid;
+      if (it.type === 'promo') state.draft.activePromoUid = uid;
+      renderTicketPreview();
+    }
+
+    function deleteTicketItem(uid, ev) {
+      if (ev) ev.stopPropagation();
+      state.draft.items = state.draft.items.filter(i => i.uid !== uid);
+      if (state.draft.activeProductUid === uid) {
+        const lastP = [...state.draft.items].reverse().find(i => i.type === 'product');
+        state.draft.activeProductUid = lastP ? lastP.uid : null;
+      }
+      if (state.draft.activePromoUid === uid) {
+        const lastPr = [...state.draft.items].reverse().find(i => i.type === 'promo');
+        state.draft.activePromoUid = lastPr ? lastPr.uid : null;
+      }
+      renderTicketPreview();
+    }
+
+    function deleteNestedOption(uid, optIdx, ev) {
+      if (ev) ev.stopPropagation();
+      const it = state.draft.items.find(i => i.uid === uid);
+      if (it) {
+        it.options.splice(optIdx, 1);
+        renderTicketPreview();
+      }
+    }
+
+    function toggleOtrosBox(key) {
+      const box = document.getElementById('otros-box-' + key);
+      if (!box) return;
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) {
+        const inp = box.querySelector('input');
+        if (inp) inp.focus();
+      }
+    }
+
+    function applyOtrosZona() {
+      const txt = document.getElementById('otros-input-zona').value.trim();
+      if (!txt) return toast('Escribe la zona del delivery', 'warning');
+      document.getElementById('field-delivery-zone').value = txt;
+      document.getElementById('otros-input-zona').value = '';
+      toggleOtrosBox('zona');
+    }
+
+    function applyOtrosDelivery() {
+      const lbl = document.getElementById('otros-input-deliv-label').value.trim() || 'Delivery Otros';
+      const pr = parseFloat(document.getElementById('otros-input-deliv-price').value);
+      if (isNaN(pr) || pr < 0) return toast('Ingresa un monto válido en $', 'warning');
+      selectDeliveryFee({ id: 'd_otros', code: 'Otros', price: pr, label: `${lbl} (${pr}$)` });
+      document.getElementById('otros-input-deliv-price').value = '';
+      toggleOtrosBox('delivery');
+    }
+
+    function applyOtrosProducto() {
+      const name = document.getElementById('otros-input-prod-name').value.trim();
+      const price = parseFloat(document.getElementById('otros-input-prod-price').value) || 0;
+      if (!name) return toast('Escribe el nombre o sugerencia en Otros', 'warning');
+      addProductItem({ name: `Otros: ${name}`, price });
+      document.getElementById('otros-input-prod-name').value = '';
+      document.getElementById('otros-input-prod-price').value = '';
+      toggleOtrosBox('productos');
+    }
+
+    function applyOtrosOpcionProducto() {
+      const name = document.getElementById('otros-input-optprod-name').value.trim();
+      const price = parseFloat(document.getElementById('otros-input-optprod-price').value) || 0;
+      if (!name) return toast('Escribe la opción o sugerencia en Otros', 'warning');
+      addNestedOption({ name: `Otros: ${name}`, price }, 'product');
+      document.getElementById('otros-input-optprod-name').value = '';
+      document.getElementById('otros-input-optprod-price').value = '';
+      toggleOtrosBox('opciones_productos');
+    }
+
+    function applyOtrosPromo() {
+      const name = document.getElementById('otros-input-promo-name').value.trim();
+      const price = parseFloat(document.getElementById('otros-input-promo-price').value) || 0;
+      if (!name) return toast('Escribe la promo o sugerencia en Otros', 'warning');
+      addPromoItem({ name: `Otros: ${name}`, price });
+      document.getElementById('otros-input-promo-name').value = '';
+      document.getElementById('otros-input-promo-price').value = '';
+      toggleOtrosBox('promos');
+    }
+
+    function applyOtrosOpcionPromo() {
+      const name = document.getElementById('otros-input-optpromo-name').value.trim();
+      const price = parseFloat(document.getElementById('otros-input-optpromo-price').value) || 0;
+      if (!name) return toast('Escribe la opción de promo en Otros', 'warning');
+      addNestedOption({ name: `Otros: ${name}`, price }, 'promo');
+      document.getElementById('otros-input-optpromo-name').value = '';
+      document.getElementById('otros-input-optpromo-price').value = '';
+      toggleOtrosBox('opciones_promos');
+    }
+
+    function applyOtrosBebidas() {
+      const name = document.getElementById('otros-input-drink-name').value.trim();
+      const price = parseFloat(document.getElementById('otros-input-drink-price').value) || 0;
+      if (!name) return toast('Escribe la bebida en Otros', 'warning');
+      const field = document.getElementById('field-drinks');
+      field.value = field.value.trim() ? `${field.value.trim()}, ${name}` : name;
+
+      if (price > 0) {
+        const uid = 'it_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+        state.draft.items.push({
+          uid,
+          type: 'extra',
+          name: `Bebida: ${name}`,
+          basePrice: price,
+          options: []
+        });
+        renderTicketPreview();
+      }
+      document.getElementById('otros-input-drink-name').value = '';
+      document.getElementById('otros-input-drink-price').value = '';
+      toggleOtrosBox('bebidas');
+    }
+
+    // =========================================================================
+    // 7. PAYMENT, MULTIPAGO & SUBMIT TO KITCHEN
+    // =========================================================================
+    function chooseSinglePay(method) {
+      state.draft.singlePay = method;
+      document.getElementById('box-single-pay-otros').classList.toggle('hidden', method !== 'Otros');
+      document.querySelectorAll('.pay-choice-btn').forEach(btn => {
+        const active = btn.getAttribute('data-pay') === method;
+        const extraSpan = btn.getAttribute('data-pay') === 'Otros' ? ' col-span-2' : '';
+        btn.className = active
+          ? 'pay-choice-btn p-2.5 rounded-xl border-2 text-xs font-extrabold text-left transition border-emerald-600 bg-emerald-50 text-emerald-950 shadow-2xs' + extraSpan
+          : 'pay-choice-btn p-2.5 rounded-xl border-2 text-xs font-extrabold text-left transition border-slate-200 bg-white text-slate-700' + extraSpan;
+      });
+    }
+
+    function toggleMultipagoMode() {
+      const on = document.getElementById('chk-multipago').checked;
+      state.draft.multipago = on;
+      document.getElementById('box-single-pay').classList.toggle('hidden', on);
+      document.getElementById('box-multipago').classList.toggle('hidden', !on);
+      if (on) {
+        document.getElementById('box-single-pay-otros').classList.add('hidden');
+        refreshMultipagoBalance();
+      }
+    }
+
+    function computeDraftTotals() {
+      let subUsd = 0;
+      state.draft.items.forEach(it => {
+        const optSum = it.options.reduce((a, o) => a + (Number(o.price) || 0), 0);
+        subUsd += (Number(it.basePrice) || 0) + optSum;
+      });
+      const delivUsd = (state.draft.isDelivery && state.draft.deliveryFee) ? Number(state.draft.deliveryFee.price) : 0;
+      const totalUsd = Number((subUsd + delivUsd).toFixed(2));
+      const rate = activeRate();
+      const bsInfo = calcBsNextInt(totalUsd, rate);
+      return { subUsd: Number(subUsd.toFixed(2)), delivUsd, totalUsd, rate, bsInfo };
+    }
+
+    function refreshMultipagoBalance() {
+      const { totalUsd, rate } = computeDraftTotals();
+      const dCash = parseFloat(document.getElementById('mp-usd-cash').value) || 0;
+      const dZelle = parseFloat(document.getElementById('mp-usd-zelle').value) || 0;
+      const bPm = parseFloat(document.getElementById('mp-bs-pm').value) || 0;
+      const bCash = parseFloat(document.getElementById('mp-bs-cash').value) || 0;
+
+      const covered = Number((dCash + dZelle + (bPm / rate) + (bCash / rate)).toFixed(2));
+      const diff = Number((totalUsd - covered).toFixed(2));
+      const bar = document.getElementById('mp-balance-bar');
+
+      if (diff > 0.02) {
+        const remBs = calcBsNextInt(diff, rate).rounded;
+        bar.innerHTML = `
+          <span class="text-slate-700">Cubierto: <strong>${fmtUsd(covered)}</strong></span>
+          <span class="text-rose-600">Falta: <strong>${fmtUsd(diff)}</strong> (${fmtBsNextInt(remBs)})</span>
+        `;
+      } else if (diff < -0.02) {
+        bar.innerHTML = `
+          <span class="text-emerald-700">Cubierto: <strong>${fmtUsd(covered)}</strong></span>
+          <span class="text-amber-600">Vuelto: <strong>${fmtUsd(Math.abs(diff))}</strong></span>
+        `;
+      } else {
+        bar.innerHTML = `
+          <span class="text-emerald-700">Cubierto: <strong>${fmtUsd(covered)}</strong></span>
+          <span class="text-emerald-600">✅ Completo</span>
+        `;
+      }
+    }
+
+    function resetDraftOrder(silent = false) {
+      state.draft.items = [];
+      state.draft.activeProductUid = null;
+      state.draft.activePromoUid = null;
+      state.draft.deliveryFee = null;
+      document.getElementById('field-client').value = '';
+      document.getElementById('field-delivery-zone').value = '';
+      document.getElementById('field-drinks').value = '';
+      document.getElementById('mp-usd-cash').value = '';
+      document.getElementById('mp-usd-zelle').value = '';
+      document.getElementById('mp-bs-pm').value = '';
+      document.getElementById('mp-bs-cash').value = '';
+      setDeliveryMode(false);
+      renderTicketPreview();
+      if (!silent) toast('Comanda limpiada', 'info');
+    }
+
+    async function sendOrderToKitchen() {
+      unlockAudio();
+      if (state.draft.items.length === 0) {
+        toast('Agrega al menos un producto o promo a la comanda', 'error');
+        return;
+      }
+
+      const cat = activeCatalog();
+      const totals = computeDraftTotals();
+      const todayKey = getTodayKey();
+      const orderNumber = state.orders.filter(o => o.businessId === cat.businessId && o.dateKey === todayKey).length + 1;
+
+      const clientName = document.getElementById('field-client').value.trim() || `Cliente #${orderNumber}`;
+      const drinks = document.getElementById('field-drinks').value.trim();
+      const deliveryZone = state.draft.isDelivery ? document.getElementById('field-delivery-zone').value.trim() : '';
+
+      const payment = {
+        isMultipago: state.draft.multipago,
+        methodLabel: '',
+        divisasUsd: 0,
+        zelleUsd: 0,
+        pagoMovilBs: 0,
+        pagoMovilUsdRef: 0,
+        efectivoBs: 0,
+        efectivoBsUsdRef: 0,
+        paidInBs: false,
+        bsCharged: 0
+      };
+
+      if (!state.draft.multipago) {
+        const m = state.draft.singlePay;
+        payment.methodLabel = m;
+        if (m === 'Divisas') {
+          payment.divisasUsd = totals.totalUsd;
+        } else if (m === 'Zelle') {
+          payment.zelleUsd = totals.totalUsd;
+        } else if (m === 'Pago movil') {
+          payment.paidInBs = true;
+          payment.pagoMovilUsdRef = totals.totalUsd;
+          payment.pagoMovilBs = totals.bsInfo.rounded;
+          payment.bsCharged = totals.bsInfo.rounded;
+        } else if (m === 'Efectivo') {
+          payment.paidInBs = true;
+          payment.efectivoBsUsdRef = totals.totalUsd;
+          payment.efectivoBs = totals.bsInfo.rounded;
+          payment.bsCharged = totals.bsInfo.rounded;
+        } else if (m === 'Otros') {
+          const note = document.getElementById('input-pay-otros-note').value.trim();
+          const curr = document.getElementById('select-pay-otros-curr').value;
+          payment.methodLabel = note ? `Otros (${note})` : 'Otros';
+          if (curr === 'bs') {
+            payment.paidInBs = true;
+            payment.pagoMovilUsdRef = totals.totalUsd;
+            payment.pagoMovilBs = totals.bsInfo.rounded;
+            payment.bsCharged = totals.bsInfo.rounded;
+          } else {
+            payment.divisasUsd = totals.totalUsd;
+          }
+        }
+      } else {
+        const dCash = parseFloat(document.getElementById('mp-usd-cash').value) || 0;
+        const dZelle = parseFloat(document.getElementById('mp-usd-zelle').value) || 0;
+        const bPm = parseFloat(document.getElementById('mp-bs-pm').value) || 0;
+        const bCash = parseFloat(document.getElementById('mp-bs-cash').value) || 0;
+
+        if (dCash + dZelle + bPm + bCash <= 0) {
+          toast('Ingresa los montos recibidos en Multipago', 'error');
+          return;
+        }
+        const parts = [];
+        if (dCash > 0) parts.push(`Divisas ($${dCash.toFixed(2)})`);
+        if (dZelle > 0) parts.push(`Zelle ($${dZelle.toFixed(2)})`);
+        if (bPm > 0) parts.push(`Pago móvil (Bs. ${bPm})`);
+        if (bCash > 0) parts.push(`Efectivo Bs. (Bs. ${bCash})`);
+
+        payment.methodLabel = 'Multipago: ' + parts.join(' + ');
+        payment.divisasUsd = Number(dCash.toFixed(2));
+        payment.zelleUsd = Number(dZelle.toFixed(2));
+        payment.pagoMovilBs = Number(bPm.toFixed(2));
+        payment.pagoMovilUsdRef = Number((bPm / totals.rate).toFixed(2));
+        payment.efectivoBs = Number(bCash.toFixed(2));
+        payment.efectivoBsUsdRef = Number((bCash / totals.rate).toFixed(2));
+        payment.paidInBs = (bPm > 0 || bCash > 0);
+        payment.bsCharged = Math.ceil(bPm + bCash);
+      }
+
+      const now = new Date();
+      const orderObj = {
+        id: 'ord_' + now.getTime() + '_' + Math.random().toString(36).slice(2, 6),
+        orderNumber,
+        businessId: cat.businessId,
+        businessName: cat.businessName,
+        clientName,
+        drinks,
+        isDelivery: state.draft.isDelivery,
+        deliveryZone,
+        delivery: state.draft.isDelivery && state.draft.deliveryFee ? { ...state.draft.deliveryFee } : null,
+        items: JSON.parse(JSON.stringify(state.draft.items)),
+        subtotalUsd: totals.subUsd,
+        deliveryUsd: totals.delivUsd,
+        totalUsd: totals.totalUsd,
+        exchangeRate: totals.rate,
+        totalBsExact: totals.bsInfo.exact,
+        totalBsHasDecimals: totals.bsInfo.hasDecimals,
+        totalBsRounded: totals.bsInfo.rounded,
+        payment,
+        status: 'preparing',
+        createdAt: now.toISOString(),
+        dateKey: todayKey,
+        timeFormatted: now.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', hour12: true }),
+        readyAt: null
+      };
+
+      state.orders.push(orderObj);
+      resetDraftOrder(true);
+      renderAll();
+      toast(`🚀 Comanda #${orderNumber} enviada a Cocina`, 'success');
+      await cloudSaveOrder(orderObj);
+    }
+
+    async function markOrderReady(orderId) {
+      unlockAudio();
+      const ord = state.orders.find(o => o.id === orderId);
+      if (!ord) return;
+      const readyAt = new Date().toISOString();
+      ord.status = 'ready';
+      ord.readyAt = readyAt;
+      renderAll();
+      toast(`✅ Pedido #${ord.orderNumber} (${stripAllPricesForKitchen(ord.clientName)}) LISTO`, 'success');
+      await cloudUpdateOrderStatus(orderId, 'ready', readyAt);
+    }
+
+    async function markOrderDelivered(orderId) {
+      const ord = state.orders.find(o => o.id === orderId);
+      if (!ord) return;
+      ord.status = 'delivered';
+      renderAll();
+      toast(`📦 Comanda #${ord.orderNumber} despachada`, 'info');
+      await cloudUpdateOrderStatus(orderId, 'delivered', ord.readyAt || new Date().toISOString());
+    }
+
+    // =========================================================================
+    // 8. RENDERING ENGINE (CAJA + TV COCINA)
+    // =========================================================================
+    function renderAll() {
+      document.getElementById('lbl-biz2-name').textContent = `🏪 ${state.biz2Catalog.businessName}`;
+      document.getElementById('biz2-strip-title').textContent = state.biz2Catalog.businessName;
+      document.getElementById('kds-pill-biz2').textContent = `🏪 ${state.biz2Catalog.businessName}`;
+
+      if (!state.lockedKitchenMode) {
+        renderCatalogGrids();
+        renderDeliveryFeeGrid();
+        renderTicketPreview();
+        renderResumenAndCounters();
+        renderComandasCards();
+        renderHistoricoCards();
+      }
+      renderKdsScreen();
+    }
+
+    function renderCatalogGrids() {
+      const cat = activeCatalog();
+      const todayKey = getTodayKey();
+      const nextNum = state.orders.filter(o => o.businessId === cat.businessId && o.dateKey === todayKey).length + 1;
+
+      document.getElementById('ticket-biz-tag').textContent = `${cat.businessName.toUpperCase()} • NOTA DE ENTREGA`;
+      document.getElementById('ticket-next-num').textContent = nextNum;
+
+      document.getElementById('grid-products').innerHTML = cat.products.map(p => `
+        <button type="button" onclick='addProductItem(${JSON.stringify(p)})'
+          class="p-3 rounded-2xl border-2 border-slate-200 hover:border-rose-500 bg-slate-50 hover:bg-rose-50/70 active:scale-95 transition text-left flex flex-col justify-between gap-1.5">
+          <span class="font-extrabold text-sm text-slate-900 leading-tight">${esc(p.name)}</span>
+          <span class="text-xs font-black text-rose-600 bg-rose-100/80 self-start px-2 py-0.5 rounded-lg">${fmtUsd(p.price)}</span>
+        </button>
+      `).join('') + `
+        <button type="button" onclick="toggleOtrosBox('productos')"
+          class="p-3 rounded-2xl border-2 border-dashed border-rose-400 hover:border-rose-600 bg-rose-50/40 hover:bg-rose-100/60 active:scale-95 transition text-left flex flex-col justify-between gap-1.5">
+          <span class="font-extrabold text-sm text-rose-800">+ Otros</span>
+          <span class="text-[11px] font-bold text-rose-600">Sugerencia / $</span>
+        </button>
+      `;
+
+      document.getElementById('grid-product-options').innerHTML = cat.productOptions.map(o => `
+        <button type="button" onclick='addNestedOption(${JSON.stringify(o)}, "product")'
+          class="p-2.5 rounded-xl border border-amber-200 hover:border-amber-500 bg-amber-50/70 hover:bg-amber-100 active:scale-95 transition text-center flex flex-col items-center justify-center">
+          <span class="font-extrabold text-xs sm:text-sm text-slate-800">${esc(o.name)}</span>
+          ${o.price > 0 ? `<span class="text-[11px] font-black text-amber-700">+${fmtUsd(o.price)}</span>` : ''}
+        </button>
+      `).join('') + `
+        <button type="button" onclick="toggleOtrosBox('opciones_productos')"
+          class="p-2.5 rounded-xl border-2 border-dashed border-amber-400 hover:border-amber-600 bg-amber-50 hover:bg-amber-100 active:scale-95 transition text-center flex flex-col items-center justify-center">
+          <span class="font-extrabold text-xs sm:text-sm text-amber-900">+ Otros</span>
+        </button>
+      `;
+
+      const promoSec = document.getElementById('card-promos-section');
+      if (cat.promos && cat.promos.length > 0) {
+        promoSec.classList.remove('hidden');
+        document.getElementById('grid-promos').innerHTML = cat.promos.map(pr => `
+          <button type="button" onclick='addPromoItem(${JSON.stringify(pr)})'
+            class="p-3.5 rounded-2xl border-2 border-purple-200 hover:border-purple-500 bg-purple-50/50 hover:bg-purple-100/70 active:scale-95 transition flex items-center justify-between">
+            <span class="font-extrabold text-sm text-slate-900">${esc(pr.name)}</span>
+            <span class="text-xs font-black text-purple-700 bg-purple-100 px-2.5 py-1 rounded-lg">${fmtUsd(pr.price)}</span>
+          </button>
+        `).join('') + `
+          <button type="button" onclick="toggleOtrosBox('promos')"
+            class="p-3.5 rounded-2xl border-2 border-dashed border-purple-400 hover:border-purple-600 bg-purple-50/30 hover:bg-purple-100/50 active:scale-95 transition flex items-center justify-between">
+            <span class="font-extrabold text-sm text-purple-900">+ Otros</span>
+            <span class="text-[11px] font-bold text-purple-700">Nota / $</span>
+          </button>
+        `;
+
+        document.getElementById('grid-promo-options').innerHTML = cat.promoOptions.map(po => `
+          <button type="button" onclick='addNestedOption(${JSON.stringify(po)}, "promo")'
+            class="p-2.5 rounded-xl border border-indigo-200 hover:border-indigo-500 bg-indigo-50/60 hover:bg-indigo-100 active:scale-95 transition text-center font-extrabold text-xs sm:text-sm text-slate-800">
+            ${esc(po.label)}
+          </button>
+        `).join('') + `
+          <button type="button" onclick="toggleOtrosBox('opciones_promos')"
+            class="p-2.5 rounded-xl border-2 border-dashed border-indigo-400 hover:border-indigo-600 bg-indigo-50 hover:bg-indigo-100 active:scale-95 transition text-center font-extrabold text-xs sm:text-sm text-indigo-900">
+            + Otros
+          </button>
+        `;
+      } else {
+        promoSec.classList.add('hidden');
+      }
+    }
+
+    function renderDeliveryFeeGrid() {
+      const cat = activeCatalog();
+      const isCustom = state.draft.deliveryFee && state.draft.deliveryFee.id === 'd_otros';
+      document.getElementById('grid-delivery-prices').innerHTML = cat.deliveryPrices.map(d => {
+        const sel = state.draft.deliveryFee && state.draft.deliveryFee.id === d.id;
+        return `
+          <button type="button" onclick='selectDeliveryFee(${JSON.stringify(d)})'
+            class="py-2 px-1.5 rounded-xl border-2 font-extrabold text-xs transition ${
+              sel ? 'border-amber-500 bg-amber-500 text-slate-950 shadow' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-300'
+            }">
+            ${esc(d.label)}
+          </button>
+        `;
+      }).join('') + `
+        <button type="button" onclick="toggleOtrosBox('delivery')"
+          class="py-2 px-1.5 rounded-xl border-2 border-dashed font-extrabold text-xs transition ${
+            isCustom ? 'border-amber-600 bg-amber-500 text-slate-950 shadow' : 'border-amber-400 bg-amber-50 text-amber-900 hover:border-amber-600'
+          }">
+          ${isCustom ? esc(state.draft.deliveryFee.label) : '+ Otros'}
+        </button>
+      `;
+    }
+
+    function renderTicketPreview() {
+      const listEl = document.getElementById('ticket-items-list');
+      const badgeProd = document.getElementById('badge-active-product');
+      const badgePromo = document.getElementById('badge-active-promo');
+
+      const activeProd = state.draft.items.find(i => i.uid === state.draft.activeProductUid);
+      const activePromo = state.draft.items.find(i => i.uid === state.draft.activePromoUid);
+
+      badgeProd.textContent = activeProd ? `Activo: ${activeProd.name}` : 'Ningún producto seleccionado';
+      badgeProd.className = activeProd
+        ? 'text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300'
+        : 'text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500';
+
+      badgePromo.textContent = activePromo ? `Activa: ${activePromo.name}` : 'Ninguna promo seleccionada';
+      badgePromo.className = activePromo
+        ? 'text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 border border-indigo-300'
+        : 'text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500';
+
+      if (state.draft.items.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-10 text-slate-400 text-sm">
+            Selecciona un <strong>Producto</strong> o <strong>Promo</strong> a la izquierda para armar la comanda.
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = state.draft.items.map((it, idx) => {
+          const isFocused = (it.type === 'product' && it.uid === state.draft.activeProductUid) ||
+                            (it.type === 'promo' && it.uid === state.draft.activePromoUid);
+          const optSum = it.options.reduce((s, o) => s + (Number(o.price) || 0), 0);
+          const lineSum = (Number(it.basePrice) || 0) + optSum;
+
+          return `
+            <div onclick="focusTicketItem('${it.uid}')"
+              class="p-3 rounded-2xl border-2 cursor-pointer transition bg-white ${
+                isFocused ? 'border-rose-500 shadow-sm' : 'border-slate-200 hover:border-slate-300'
+              }">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="w-5 h-5 rounded-md text-[11px] font-black flex items-center justify-center ${
+                    it.type === 'promo' ? 'bg-purple-100 text-purple-800' : 'bg-slate-200 text-slate-800'
+                  }">${idx + 1}</span>
+                  <div>
+                    <div class="font-extrabold text-sm text-slate-900">${esc(it.name)}</div>
+                    <div class="text-[11px] text-slate-400">Base: ${fmtUsd(it.basePrice)}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="font-black text-sm text-slate-900">${fmtUsd(lineSum)}</span>
+                  <button type="button" onclick="deleteTicketItem('${it.uid}', event)"
+                    class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 font-bold text-xs flex items-center justify-center">✕</button>
+                </div>
+              </div>
+
+              ${it.options.length > 0 ? `
+                <div class="mt-2 ml-4 pl-3 border-l-2 border-amber-400 space-y-1">
+                  ${it.options.map((op, oIdx) => `
+                    <div class="flex items-center justify-between text-xs bg-amber-50 px-2 py-1 rounded-lg text-slate-800">
+                      <span class="font-bold">↳ ${esc(op.name)} ${op.price > 0 ? `(+${fmtUsd(op.price)})` : ''}</span>
+                      <button type="button" onclick="deleteNestedOption('${it.uid}', ${oIdx}, event)"
+                        class="text-slate-400 hover:text-rose-600 font-black px-1">×</button>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      const totals = computeDraftTotals();
+      document.getElementById('sum-subtotal-usd').textContent = fmtUsd(totals.subUsd);
+      document.getElementById('sum-deliv-code').textContent = (state.draft.isDelivery && state.draft.deliveryFee) ? `(${state.draft.deliveryFee.code})` : '';
+      document.getElementById('sum-delivery-usd').textContent = fmtUsd(totals.delivUsd);
+      document.getElementById('sum-total-usd').textContent = fmtUsd(totals.totalUsd);
+      document.getElementById('sum-rate-lbl').textContent = totals.rate.toFixed(2);
+      document.getElementById('sum-bs-exact').textContent = fmtBsExact(totals.bsInfo.exact);
+      document.getElementById('sum-bs-rounded').textContent = fmtBsNextInt(totals.bsInfo.rounded);
+
+      if (state.draft.multipago) refreshMultipagoBalance();
+    }
+
+    function aggregateOrders(list) {
+      let totalUsd = 0, cashUsd = 0, zelleUsd = 0;
+      let cashBs = 0, cashBsRef = 0, pmBs = 0, pmBsRef = 0;
+      let delivUsd = 0, delivBs = 0;
+
+      list.forEach(o => {
+        totalUsd += Number(o.totalUsd) || 0;
+        delivUsd += Number(o.deliveryUsd) || 0;
+        delivBs += calcBsNextInt(Number(o.deliveryUsd) || 0, Number(o.exchangeRate) || 50).rounded;
+        if (o.payment) {
+          cashUsd += Number(o.payment.divisasUsd) || 0;
+          zelleUsd += Number(o.payment.zelleUsd) || 0;
+          cashBs += Number(o.payment.efectivoBs) || 0;
+          cashBsRef += Number(o.payment.efectivoBsUsdRef) || 0;
+          pmBs += Number(o.payment.pagoMovilBs) || 0;
+          pmBsRef += Number(o.payment.pagoMovilUsdRef) || 0;
+        }
+      });
+
+      return {
+        count: list.length,
+        totalUsd: Number(totalUsd.toFixed(2)),
+        cashUsd: Number(cashUsd.toFixed(2)),
+        zelleUsd: Number(zelleUsd.toFixed(2)),
+        divisasGroup: Number((cashUsd + zelleUsd).toFixed(2)),
+        cashBs: Math.round(cashBs),
+        cashBsRef: Number(cashBsRef.toFixed(2)),
+        pmBs: Math.round(pmBs),
+        pmBsRef: Number(pmBsRef.toFixed(2)),
+        bsGroup: Math.round(cashBs + pmBs),
+        bsGroupRef: Number((cashBsRef + pmBsRef).toFixed(2)),
+        delivUsd: Number(delivUsd.toFixed(2)),
+        delivBs: Math.round(delivBs)
+      };
+    }
+
+    function renderResumenAndCounters() {
+      const cat = activeCatalog();
+      const todayKey = getTodayKey();
+      const rate = activeRate();
+      const todayList = state.orders.filter(o => o.businessId === cat.businessId && o.dateKey === todayKey);
+
+      const prepCnt = todayList.filter(o => o.status === 'preparing').length;
+      const readyCnt = todayList.filter(o => o.status === 'ready' || o.status === 'delivered').length;
+      const stats = aggregateOrders(todayList);
+
+      document.getElementById('pill-prep-count').textContent = `En cocina: ${prepCnt}`;
+      document.getElementById('pill-ready-count').textContent = `Listas: ${readyCnt}`;
+      document.getElementById('pill-today-usd').textContent = fmtUsd(stats.totalUsd);
+
+      document.getElementById('resumen-hero-usd').textContent = fmtUsd(stats.totalUsd);
+      document.getElementById('resumen-date-label').textContent = new Date().toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+      document.getElementById('resumen-total-orders').textContent = stats.count;
+      document.getElementById('resumen-rate-text').textContent = `Bs. ${rate.toFixed(2)}`;
+      document.getElementById('resumen-deliv-usd').textContent = fmtUsd(stats.delivUsd);
+      document.getElementById('resumen-deliv-bs').textContent = fmtBsNextInt(stats.delivBs);
+
+      document.getElementById('resumen-divisas-subtotal').textContent = fmtUsd(stats.divisasGroup);
+      document.getElementById('resumen-cash-usd').textContent = fmtUsd(stats.cashUsd);
+      document.getElementById('resumen-zelle-usd').textContent = fmtUsd(stats.zelleUsd);
+
+      document.getElementById('resumen-bs-subtotal').textContent = fmtBsNextInt(stats.bsGroup);
+      document.getElementById('resumen-bs-usd-ref').textContent = `Ref. ${fmtUsd(stats.bsGroupRef)}`;
+      document.getElementById('resumen-cash-bs').textContent = fmtBsNextInt(stats.cashBs);
+      document.getElementById('resumen-cash-bs-ref').textContent = `Ref. ${fmtUsd(stats.cashBsRef)}`;
+      document.getElementById('resumen-pm-bs').textContent = fmtBsNextInt(stats.pmBs);
+      document.getElementById('resumen-pm-bs-ref').textContent = `Ref. ${fmtUsd(stats.pmBsRef)}`;
+
+      const tbl = document.getElementById('table-resumen-orders');
+      if (todayList.length === 0) {
+        tbl.innerHTML = `<p class="text-sm text-slate-400 py-6 text-center">No hay comandas registradas hoy en ${esc(cat.businessName)}.</p>`;
+      } else {
+        tbl.innerHTML = `
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-400 uppercase text-[11px]">
+                <th class="py-2.5 px-2">#</th>
+                <th class="py-2.5 px-2">Hora</th>
+                <th class="py-2.5 px-2">Cliente</th>
+                <th class="py-2.5 px-2">Pedido</th>
+                <th class="py-2.5 px-2">Pago</th>
+                <th class="py-2.5 px-2">Estado</th>
+                <th class="py-2.5 px-2 text-right">Total ($)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${[...todayList].reverse().map(o => `
+                <tr class="hover:bg-slate-50">
+                  <td class="py-2.5 px-2 font-black">#${o.orderNumber}</td>
+                  <td class="py-2.5 px-2 text-slate-500">${o.timeFormatted}</td>
+                  <td class="py-2.5 px-2 font-bold">${esc(o.clientName)}</td>
+                  <td class="py-2.5 px-2 text-slate-600">${o.items.map(i => esc(i.name)).join(', ')}</td>
+                  <td class="py-2.5 px-2 text-xs font-semibold">${esc(o.payment.methodLabel)}</td>
+                  <td class="py-2.5 px-2">
+                    ${o.status === 'preparing'
+                      ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800">En cocina</span>'
+                      : '<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800">Lista</span>'}
+                  </td>
+                  <td class="py-2.5 px-2 text-right font-black">${fmtUsd(o.totalUsd)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+    }
+
+    function filterComandas(flt) {
+      state.comandasFilter = flt;
+      renderComandasCards();
+    }
+
+    function renderComandasCards() {
+      const cat = activeCatalog();
+      const todayKey = getTodayKey();
+      const todayList = state.orders.filter(o => o.businessId === cat.businessId && o.dateKey === todayKey);
+
+      const prep = todayList.filter(o => o.status === 'preparing');
+      const ready = todayList.filter(o => o.status === 'ready' || o.status === 'delivered');
+
+      document.getElementById('cnt-all').textContent = todayList.length;
+      document.getElementById('cnt-prep').textContent = prep.length;
+      document.getElementById('cnt-ready').textContent = ready.length;
+
+      let shown = todayList;
+      if (state.comandasFilter === 'preparing') shown = prep;
+      if (state.comandasFilter === 'ready') shown = ready;
+
+      const grid = document.getElementById('grid-comandas-notes');
+      if (shown.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-10 text-center border border-slate-200 text-slate-400">No hay comandas en este filtro.</div>`;
+        return;
+      }
+
+      grid.innerHTML = [...shown].reverse().map(o => {
+        const isPrep = o.status === 'preparing';
+        const isReady = o.status === 'ready';
+        const bsInfo = calcBsNextInt(o.totalUsd, o.exchangeRate);
+
+        return `
+          <article class="bg-white rounded-3xl border-2 ${isReady ? 'border-emerald-500' : (isPrep ? 'border-amber-400' : 'border-slate-200')} shadow-sm flex flex-col justify-between overflow-hidden">
+            <div>
+              <div class="p-4 ${isReady ? 'bg-emerald-600 text-white' : (isPrep ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-white')} flex items-center justify-between">
+                <div>
+                  <span class="text-[10px] font-black uppercase tracking-widest opacity-80 block">${esc(o.businessName)} • NOTA DE ENTREGA</span>
+                  <h3 class="text-xl font-black">COMANDA #${o.orderNumber}</h3>
+                </div>
+                <div class="text-right">
+                  <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-black/20 block">
+                    ${isPrep ? '🔥 En Cocina' : (isReady ? '✅ ¡LISTA!' : '📦 Despachada')}
+                  </span>
+                  <span class="text-[11px] font-bold mt-1 block opacity-90">${o.timeFormatted}</span>
+                </div>
+              </div>
+
+              <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs space-y-1">
+                <div class="flex justify-between">
+                  <span class="text-slate-500 font-semibold">Cliente:</span>
+                  <span class="font-extrabold text-slate-900">${esc(o.clientName)}</span>
+                </div>
+                ${o.drinks ? `
+                  <div class="flex justify-between">
+                    <span class="text-slate-500 font-semibold">Bebidas:</span>
+                    <span class="font-bold text-slate-800">${esc(o.drinks)}</span>
+                  </div>
+                ` : ''}
+                ${o.isDelivery ? `
+                  <div class="flex justify-between">
+                    <span class="text-slate-500 font-semibold">Delivery:</span>
+                    <span class="font-bold text-slate-800">${esc(o.deliveryZone || 'Sí')} ${o.delivery ? `(${esc(o.delivery.label)})` : ''}</span>
+                  </div>
+                ` : ''}
+              </div>
+
+              <div class="p-4 space-y-2 border-b border-dashed border-slate-300">
+                ${o.items.map(it => {
+                  const optSum = it.options.reduce((s, op) => s + (Number(op.price) || 0), 0);
+                  const lineSum = (Number(it.basePrice) || 0) + optSum;
+                  return `
+                    <div class="text-sm">
+                      <div class="flex justify-between font-extrabold text-slate-900">
+                        <span>• ${esc(it.name)}</span>
+                        <span>${fmtUsd(lineSum)}</span>
+                      </div>
+                      ${it.options.length > 0 ? `
+                        <div class="ml-4 mt-0.5 space-y-0.5 text-xs text-slate-600">
+                          ${it.options.map(op => `
+                            <div class="flex justify-between">
+                              <span>↳ ${esc(op.name)}</span>
+                              <span>${op.price > 0 ? `+${fmtUsd(op.price)}` : 'Incl.'}</span>
+                            </div>
+                          `).join('')}
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+
+                ${o.delivery ? `
+                  <div class="pt-2 border-t border-slate-100 flex justify-between text-xs font-bold text-slate-700">
+                    <span>🛵 Delivery (${esc(o.delivery.code)})</span>
+                    <span>${fmtUsd(o.deliveryUsd)}</span>
+                  </div>
+                ` : ''}
+              </div>
+
+              <div class="p-4 bg-slate-50/70 space-y-2">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-xs font-black uppercase text-slate-600">Total Referencial ($):</span>
+                  <span class="text-xl font-black text-slate-900">${fmtUsd(o.totalUsd)}</span>
+                </div>
+
+                <div class="text-xs bg-white p-2.5 rounded-xl border border-slate-200 space-y-1">
+                  <div class="flex justify-between">
+                    <span class="text-slate-500 font-semibold">Pago:</span>
+                    <span class="font-extrabold text-slate-800 text-right">${esc(o.payment.methodLabel)}</span>
+                  </div>
+                  <div class="flex justify-between text-slate-500">
+                    <span>Tasa del día:</span>
+                    <span class="font-bold">Bs. ${Number(o.exchangeRate).toFixed(2)}</span>
+                  </div>
+                </div>
+
+                ${o.payment.paidInBs ? `
+                  <div class="bg-emerald-50 border-2 border-emerald-500 rounded-xl p-3 space-y-1">
+                    <div class="flex justify-between text-xs font-semibold text-emerald-900">
+                      <span>Monto exacto según tasa:</span>
+                      <span>${fmtBsExact(bsInfo.exact)}</span>
+                    </div>
+                    <div class="flex justify-between items-center pt-1 border-t border-emerald-200 text-emerald-950">
+                      <span class="text-xs font-extrabold">${bsInfo.hasDecimals ? 'Redondeado al Bs. siguiente (Cobrar):' : 'Cobrado en Bolívares:'}</span>
+                      <span class="text-base font-black bg-emerald-600 text-white px-2.5 py-0.5 rounded-lg">${fmtBsNextInt(bsInfo.rounded)}</span>
+                    </div>
+                  </div>
+                ` : `
+                  <div class="text-[11px] text-slate-500 flex justify-between px-1">
+                    <span>Equiv. Bolívares (${fmtBsExact(bsInfo.exact)}):</span>
+                    <span class="font-bold text-slate-700">${fmtBsNextInt(bsInfo.rounded)}</span>
+                  </div>
+                `}
+              </div>
+            </div>
+
+            <div class="p-3 bg-white border-t border-slate-100">
+              ${isReady ? `
+                <button onclick="markOrderDelivered('${o.id}')"
+                  class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm shadow transition">
+                  ✅ Entregar / Marcar Despachada
+                </button>
+              ` : (isPrep ? `
+                <div class="text-center text-xs font-bold text-amber-700 py-1.5 bg-amber-50 rounded-xl border border-amber-200">
+                  ⏳ En preparación en cocina...
+                </div>
+              ` : `
+                <div class="text-center text-xs font-bold text-slate-400 py-1">Comanda despachada</div>
+              `)}
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function setHistoryTab(tab) {
+      state.historyTab = tab;
+      ['daily', 'weekly', 'monthly', 'annual'].forEach(t => {
+        const b = document.getElementById('hist-btn-' + t);
+        b.className = t === tab
+          ? 'px-3.5 py-2 rounded-xl text-xs font-extrabold bg-rose-600 text-white shadow'
+          : 'px-3.5 py-2 rounded-xl text-xs font-extrabold text-slate-700 hover:bg-white';
+      });
+      renderHistoricoCards();
+    }
+
+    function renderHistoricoCards() {
+      const cat = activeCatalog();
+      const bizOrders = state.orders.filter(o => o.businessId === cat.businessId);
+      const box = document.getElementById('historico-cards-list');
+
+      if (bizOrders.length === 0) {
+        box.innerHTML = `<div class="bg-white rounded-3xl p-10 text-center border border-slate-200 text-slate-400">No hay registros históricos para este negocio.</div>`;
+        return;
+      }
+
+      const groups = {};
+      bizOrders.forEach(o => {
+        const d = new Date(o.createdAt);
+        let key = o.dateKey;
+        let title = d.toLocaleDateString('es-VE', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+
+        if (state.historyTab === 'weekly') {
+          const sun = new Date(d);
+          sun.setDate(d.getDate() - d.getDay());
+          key = sun.toISOString().slice(0, 10);
+          title = `Semana del ${sun.toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' })}`;
+        } else if (state.historyTab === 'monthly') {
+          key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          title = d.toLocaleDateString('es-VE', { month: 'long', year: 'numeric' }).toUpperCase();
+        } else if (state.historyTab === 'annual') {
+          key = String(d.getFullYear());
+          title = `Año ${d.getFullYear()}`;
+        }
+
+        if (!groups[key]) groups[key] = { key, title, list: [] };
+        groups[key].list.push(o);
+      });
+
+      const sorted = Object.values(groups).sort((a, b) => b.key.localeCompare(a.key));
+      box.innerHTML = sorted.map(g => {
+        const s = aggregateOrders(g.list);
+        return `
+          <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="text-[10px] font-black uppercase tracking-widest text-rose-400 block">
+                  ${state.historyTab === 'daily' ? 'CIERRE DIARIO' : state.historyTab === 'weekly' ? 'CIERRE SEMANAL' : state.historyTab === 'monthly' ? 'CIERRE MENSUAL' : 'CIERRE ANUAL'}
+                </span>
+                <h3 class="text-base sm:text-lg font-black capitalize">${esc(g.title)}</h3>
+              </div>
+              <div class="text-right">
+                <span class="text-xs text-slate-400 block">${s.count} comandas</span>
+                <span class="text-2xl font-black text-emerald-400">${fmtUsd(s.totalUsd)}</span>
+              </div>
+            </div>
+
+            <div class="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 bg-slate-50">
+              <div class="bg-white p-3 rounded-2xl border border-slate-200">
+                <span class="text-[11px] font-bold text-slate-400 block">Total Divisas ($)</span>
+                <span class="text-base font-black text-slate-900">${fmtUsd(s.totalUsd)}</span>
+              </div>
+              <div class="bg-white p-3 rounded-2xl border border-emerald-200">
+                <span class="text-[11px] font-bold text-emerald-700 block">Efectivo Divisas ($)</span>
+                <span class="text-base font-black text-emerald-900">${fmtUsd(s.cashUsd)}</span>
+              </div>
+              <div class="bg-white p-3 rounded-2xl border border-purple-200">
+                <span class="text-[11px] font-bold text-purple-700 block">Zelle ($)</span>
+                <span class="text-base font-black text-purple-900">${fmtUsd(s.zelleUsd)}</span>
+              </div>
+              <div class="bg-white p-3 rounded-2xl border border-amber-200">
+                <span class="text-[11px] font-bold text-amber-700 block">Efectivo Bolívares</span>
+                <span class="text-sm font-black text-amber-950 block">${fmtBsNextInt(s.cashBs)}</span>
+                <span class="text-[10px] text-slate-500">Ref. ${fmtUsd(s.cashBsRef)}</span>
+              </div>
+              <div class="bg-white p-3 rounded-2xl border border-blue-200">
+                <span class="text-[11px] font-bold text-blue-700 block">Pago Móvil (Bs.)</span>
+                <span class="text-sm font-black text-blue-950 block">${fmtBsNextInt(s.pmBs)}</span>
+                <span class="text-[10px] text-slate-500">Ref. ${fmtUsd(s.pmBsRef)}</span>
+              </div>
+              <div class="bg-white p-3 rounded-2xl border border-rose-200">
+                <span class="text-[11px] font-bold text-rose-700 block">Total Delivery</span>
+                <span class="text-sm font-black text-rose-950 block">${fmtUsd(s.delivUsd)}</span>
+                <span class="text-[10px] text-slate-500">${fmtBsNextInt(s.delivBs)}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 9. TV COCINA (KDS) - 4 COLUMNS, FIFO, STRICTLY NO PRICES
+    // =========================================================================
+    function stripAllPricesForKitchen(text) {
+      if (!text) return '';
+      return String(text)
+        .replace(/\(\s*\$?\s*\d+(?:[.,]\d+)?\s*\$?\s*\)/gi, '')
+        .replace(/[+-]?\s*\$\s*\d+(?:[.,]\d+)?/gi, '')
+        .replace(/[+-]?\s*\d+(?:[.,]\d+)?\s*\$/gi, '')
+        .replace(/\$/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    }
+
+    function setKdsFilter(flt) {
+      state.kdsFilter = flt;
+      const bPend = document.getElementById('kds-btn-pending');
+      const bReady = document.getElementById('kds-btn-ready');
+      if (flt === 'pending') {
+        bPend.className = 'px-4 py-2 rounded-xl font-black text-sm sm:text-base bg-amber-500 text-slate-950 shadow flex items-center gap-2 transition';
+        bReady.className = 'px-4 py-2 rounded-xl font-black text-sm sm:text-base bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 flex items-center gap-2 transition';
+      } else {
+        bReady.className = 'px-4 py-2 rounded-xl font-black text-sm sm:text-base bg-emerald-500 text-slate-950 shadow flex items-center gap-2 transition';
+        bPend.className = 'px-4 py-2 rounded-xl font-black text-sm sm:text-base bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 flex items-center gap-2 transition';
+      }
+      renderKdsScreen();
+    }
+
+    function setKdsBizFilter(bizFlt) {
+      state.kdsBizFilter = bizFlt;
+      renderKdsScreen();
+    }
+
+    function renderKdsScreen() {
+      const bizFiltered = state.kdsBizFilter === 'all'
+        ? state.orders
+        : state.orders.filter(o => o.businessId === state.kdsBizFilter);
+
+      const pending = bizFiltered
+        .filter(o => o.status === 'preparing')
+        .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+
+      const ready = bizFiltered
+        .filter(o => o.status === 'ready' || o.status === 'delivered')
+        .sort((a, b) => new Date(b.readyAt || b.createdAt) - new Date(a.readyAt || a.createdAt));
+
+      const allPendingCount = state.orders.filter(o => o.status === 'preparing').length;
+      document.getElementById('header-kds-badge').textContent = allPendingCount;
+      document.getElementById('kds-cnt-pending').textContent = pending.length;
+      document.getElementById('kds-cnt-ready').textContent = ready.length;
+
+      const list = state.kdsFilter === 'pending' ? pending : ready;
+      const grid = document.getElementById('kds-cards-grid');
+
+      const cardsHtml = list.map((o, idx) => {
+        const isMM = o.businessId === 'makimaki';
+        const isPend = o.status === 'preparing';
+        const cleanZone = stripAllPricesForKitchen(o.deliveryZone);
+        const cleanDrinks = stripAllPricesForKitchen(o.drinks);
+
+        return `
+          <div class="bg-slate-900 rounded-2xl border-2 ${isMM ? 'border-rose-500/70' : 'border-indigo-500/80'} ${isPend && idx === 0 ? 'kds-first-card' : ''} flex flex-col justify-between shadow-xl overflow-hidden min-w-0">
+            <div>
+              <div class="p-3 ${isMM ? 'bg-rose-600' : 'bg-indigo-600'} text-white flex items-center justify-between gap-1.5">
+                <div class="min-w-0">
+                  <span class="text-[10px] font-black uppercase tracking-wider bg-black/25 px-1.5 py-0.5 rounded inline-block truncate max-w-full">
+                    ${esc(stripAllPricesForKitchen(o.businessName))}
+                  </span>
+                  <h3 class="text-xl xl:text-2xl font-black mt-0.5 leading-none">PEDIDO #${o.orderNumber}</h3>
+                </div>
+                <div class="text-right shrink-0">
+                  <span class="text-[11px] font-extrabold bg-black/25 px-2 py-0.5 rounded-md block">${o.timeFormatted}</span>
+                  ${isPend ? `<span class="text-[10px] font-black uppercase mt-1 block text-amber-200">Orden #${idx + 1}</span>` : ''}
+                </div>
+              </div>
+
+              <div class="px-3 py-2 bg-slate-800 border-b border-slate-700 flex flex-wrap items-center justify-between gap-1">
+                <span class="text-sm xl:text-base font-extrabold text-amber-300 truncate">👤 ${esc(stripAllPricesForKitchen(o.clientName))}</span>
+                ${o.isDelivery ? `<span class="text-[11px] font-extrabold bg-slate-700 text-slate-200 px-1.5 py-0.5 rounded">🛵 ${esc(cleanZone || 'Delivery')}</span>` : ''}
+              </div>
+
+              <div class="p-3 space-y-2.5">
+                ${o.items.map(it => `
+                  <div class="bg-slate-800/70 border border-slate-700 rounded-xl p-2.5">
+                    <div class="text-base xl:text-lg font-black text-white leading-snug break-words">
+                      • ${esc(stripAllPricesForKitchen(it.name))}
+                    </div>
+                    ${it.options.length > 0 ? `
+                      <div class="mt-1.5 ml-2 pl-2.5 border-l-4 border-amber-400 space-y-1">
+                        ${it.options.map(op => `
+                          <div class="text-sm xl:text-base font-bold text-amber-300 leading-tight break-words">
+                            ↳ ${esc(stripAllPricesForKitchen(op.name))}
+                          </div>
+                        `).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+                `).join('')}
+
+                ${cleanDrinks ? `
+                  <div class="bg-sky-950/70 border border-sky-700/60 rounded-xl p-2 text-xs xl:text-sm font-bold text-sky-300">
+                    🥤 Bebidas: ${esc(cleanDrinks)}
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="p-3 bg-slate-950/70 border-t border-slate-800">
+              ${isPend ? `
+                <button onclick="markOrderReady('${o.id}')"
+                  class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black text-base xl:text-lg uppercase tracking-wider shadow-lg transition flex items-center justify-center gap-1.5">
+                  <span>✅ Listo</span>
+                </button>
+              ` : `
+                <div class="w-full py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-extrabold text-xs xl:text-sm text-center">
+                  ✅ Pedido Listo
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const emptySlotsCount = Math.max(0, 4 - list.length);
+      let emptySlotsHtml = '';
+      for (let i = 0; i < emptySlotsCount; i++) {
+        const slotNum = list.length + i + 1;
+        emptySlotsHtml += `
+          <div class="bg-slate-900/40 border-2 border-dashed border-slate-800 rounded-2xl p-6 flex flex-col items-center justify-center text-center min-h-[300px]">
+            <span class="text-3xl opacity-30 mb-2">${state.kdsFilter === 'pending' ? '🍣' : '✅'}</span>
+            <span class="text-xs font-black uppercase tracking-widest text-slate-600">Espacio #${slotNum}</span>
+            <span class="text-[11px] font-semibold text-slate-700 mt-1">
+              ${state.kdsFilter === 'pending' ? 'En espera de comanda' : 'Sin pedido listo'}
+            </span>
+          </div>
+        `;
+      }
+
+      grid.innerHTML = cardsHtml + emptySlotsHtml;
+    }
+
+    // =========================================================================
+    // 10. MODALS: ROOM SYNC, GOOGLE FORM LINK & BIZ 2 SETUP
+    // =========================================================================
+    function openRoomModal() {
+      const kdsUrl = new URL(window.location.href);
+      kdsUrl.searchParams.set('room', state.room);
+      kdsUrl.searchParams.set('mode', 'tv');
+      kdsUrl.searchParams.set('lock', '1');
+
+      showModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="text-lg font-black text-slate-900">📡 Sala Sincronizada (Tablet Caja ↔ TV Cocina)</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 font-bold text-xl">&times;</button>
+          </div>
+          <p class="text-xs text-slate-600">
+            Ambos dispositivos (Tablet Caja y TV Cocina) deben tener el mismo código de <strong>Sala</strong>:
+          </p>
+          <div class="flex gap-2">
+            <input type="text" id="modal-room-code-inp" value="${esc(state.room)}"
+              class="flex-1 px-3.5 py-2.5 rounded-xl border-2 border-emerald-500 font-mono font-black text-sm uppercase outline-none" />
+            <button onclick="changeActiveRoom()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">Cambiar</button>
+          </div>
+          ${!state.lockedKitchenMode ? `
+            <div class="pt-3 border-t border-slate-100 space-y-2">
+              <label class="block text-xs font-bold text-slate-700">🔗 Enlace Directo Bloqueado para el TV de Cocina:</label>
+              <div class="flex gap-2">
+                <input type="text" id="modal-kds-direct-url" readonly value="${esc(kdsUrl.toString())}"
+                  class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-mono text-slate-700" />
+                <button onclick="copyKdsLinkFromModal()" class="px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs font-extrabold">Copiar</button>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `);
+    }
+
+    function changeActiveRoom() {
+      const val = document.getElementById('modal-room-code-inp').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (!val) return toast('Ingresa un código de sala válido', 'error');
+      state.room = val;
+      document.getElementById('header-room-code').textContent = val;
+      closeModal();
+      subscribeToRoom(val);
+      toast(`Conectado a sala ${val}`, 'success');
+    }
+
+    function copyKdsLinkFromModal() {
+      const inp = document.getElementById('modal-kds-direct-url');
+      inp.select();
+      document.execCommand('copy');
+      toast('Enlace directo de TV Cocina copiado', 'success');
+    }
+
+    function openGoogleFormModal() {
+      showModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="text-lg font-black text-slate-900">📋 Importar Link de Google Forms</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 font-bold text-xl">&times;</button>
+          </div>
+          <p class="text-xs text-slate-600">
+            Pega un enlace prellenado de tu Google Forms de <strong>Maki Maki</strong> para cargar automáticamente el pedido en Caja:
+          </p>
+          <textarea id="modal-gform-url" rows="4" placeholder="https://docs.google.com/forms/d/e/.../viewform?usp=pp_url&entry..."
+            class="w-full p-3 rounded-2xl border border-slate-300 text-xs font-mono outline-none focus:border-rose-500"></textarea>
+          <div class="flex justify-end gap-2">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600">Cancelar</button>
+            <button onclick="importGoogleFormUrl()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-extrabold">Cargar Pedido</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function importGoogleFormUrl() {
+      const raw = document.getElementById('modal-gform-url').value.trim();
+      if (!raw) return;
+      try {
+        const u = new URL(raw);
+        const p = u.searchParams;
+        selectBusiness('makimaki');
+        switchCajaTab('nuevo');
+        resetDraftOrder(true);
+
+        const client = p.get('entry.1118257464');
+        const prods = p.getAll('entry.93475936');
+        const prodOpts = p.getAll('entry.1424198209');
+        const promos = p.getAll('entry.728839553');
+        const promoOpts = p.getAll('entry.410626574');
+        const drinks = p.get('entry.347513963');
+        const zone = p.get('entry.68763172');
+        const deliv = p.get('entry.1773910457');
+        const pay = p.get('entry.446112709');
+
+        if (client) document.getElementById('field-client').value = client;
+        if (drinks) document.getElementById('field-drinks').value = drinks;
+        if (zone || deliv) {
+          setDeliveryMode(true);
+          if (zone) document.getElementById('field-delivery-zone').value = zone;
+          if (deliv) {
+            const fd = MAKI_MAKI_CATALOG.deliveryPrices.find(x => x.label.toLowerCase() === deliv.toLowerCase());
+            if (fd) selectDeliveryFee(fd);
+          }
+        }
+
+        prods.forEach(lbl => {
+          const f = MAKI_MAKI_CATALOG.products.find(x => x.label.toLowerCase() === lbl.toLowerCase() || x.name.toLowerCase() === lbl.toLowerCase());
+          if (f) addProductItem(f);
+        });
+        prodOpts.forEach(lbl => {
+          const f = MAKI_MAKI_CATALOG.productOptions.find(x => x.label.toLowerCase() === lbl.toLowerCase() || x.name.toLowerCase() === lbl.toLowerCase());
+          if (f) addNestedOption(f, 'product');
+        });
+        promos.forEach(lbl => {
+          const f = MAKI_MAKI_CATALOG.promos.find(x => x.label.toLowerCase() === lbl.toLowerCase() || x.name.toLowerCase() === lbl.toLowerCase());
+          if (f) addPromoItem(f);
+        });
+        promoOpts.forEach(lbl => {
+          const f = MAKI_MAKI_CATALOG.promoOptions.find(x => x.label.toLowerCase() === lbl.toLowerCase() || x.name.toLowerCase() === lbl.toLowerCase());
+          if (f) addNestedOption(f, 'promo');
+        });
+        if (pay) {
+          const fp = MAKI_MAKI_CATALOG.paymentMethods.find(m => m.toLowerCase() === pay.toLowerCase());
+          if (fp) chooseSinglePay(fp);
+        }
+
+        closeModal();
+        toast('Pedido importado desde Google Forms', 'success');
+      } catch (_) {
+        toast('URL de Google Forms inválida', 'error');
+      }
+    }
+
+    function openBiz2SetupModal() {
+      const cfg = state.biz2Catalog;
+      const pTxt = cfg.products.map(p => `${p.name} | ${p.price}`).join('\n');
+      const oTxt = cfg.productOptions.map(o => `${o.name} | ${o.price}`).join('\n');
+
+      showModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="text-lg font-black text-slate-900">🏪 Configurar Otro Negocio</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 font-bold text-xl">&times;</button>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nombre del Negocio</label>
+            <input type="text" id="cfg-b2-name" value="${esc(cfg.businessName)}"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Productos (Nombre | Precio $)</label>
+            <textarea id="cfg-b2-prods" rows="4" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-mono">${esc(pTxt)}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Opciones / Extras (Nombre | Precio $)</label>
+            <textarea id="cfg-b2-opts" rows="3" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-mono">${esc(oTxt)}</textarea>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600">Cancelar</button>
+            <button onclick="saveBiz2Catalog()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">Guardar</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function saveBiz2Catalog() {
+      const name = document.getElementById('cfg-b2-name').value.trim() || 'Segundo Negocio';
+      const prods = document.getElementById('cfg-b2-prods').value.split('\n').filter(l => l.trim()).map((l, i) => {
+        const [n, pr] = l.split('|').map(s => s.trim());
+        const price = parseFloat(pr) || 0;
+        return { id: 'b2p_' + i, name: n, price, label: `${n} (${price}$)` };
+      });
+      const opts = document.getElementById('cfg-b2-opts').value.split('\n').filter(l => l.trim()).map((l, i) => {
+        const [n, pr] = l.split('|').map(s => s.trim());
+        const price = parseFloat(pr) || 0;
+        return { id: 'b2o_' + i, name: n, price, label: price > 0 ? `${n} (${price}$)` : n };
+      });
+
+      state.biz2Catalog = {
+        ...state.biz2Catalog,
+        businessName: name,
+        products: prods.length ? prods : DEFAULT_BIZ2_CATALOG.products,
+        productOptions: opts
+      };
+      cloudSaveRoomSettings();
+      closeModal();
+      renderAll();
+      toast(`Guardado: ${name}`, 'success');
+    }
+
+    function showModal(html) {
+      document.getElementById('modal-content').innerHTML = html;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-backdrop').classList.add('flex');
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+      document.getElementById('modal-backdrop').classList.remove('flex');
+    }
+
+    // =========================================================================
+    // 11. UTILITIES & GLOBAL EXPORTS
+    // =========================================================================
+    function getTodayKey(d = new Date()) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function esc(s) {
+      if (s === null || s === undefined) return '';
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function toast(msg, type = 'info') {
+      const box = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-600 text-white border-emerald-400',
+        error: 'bg-rose-600 text-white border-rose-400',
+        warning: 'bg-amber-500 text-slate-950 border-amber-300',
+        info: 'bg-slate-800 text-white border-slate-600'
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl border font-bold text-xs sm:text-sm transition-opacity duration-300 ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3200);
+    }
+
+    Object.assign(window, {
+      switchStation,
+      activateLockedKitchenMode,
+      openUnlockKitchenModal,
+      confirmUnlockKitchen,
+      toggleTvHeader,
+      selectBusiness,
+      switchCajaTab,
+      applyDailyRate,
+      toggleAudio,
+      setDeliveryMode,
+      selectDeliveryFee,
+      addProductItem,
+      addPromoItem,
+      addNestedOption,
+      focusTicketItem,
+      deleteTicketItem,
+      deleteNestedOption,
+      toggleOtrosBox,
+      applyOtrosZona,
+      applyOtrosDelivery,
+      applyOtrosProducto,
+      applyOtrosOpcionProducto,
+      applyOtrosPromo,
+      applyOtrosOpcionPromo,
+      applyOtrosBebidas,
+      chooseSinglePay,
+      toggleMultipagoMode,
+      refreshMultipagoBalance,
+      resetDraftOrder,
+      sendOrderToKitchen,
+      markOrderReady,
+      markOrderDelivered,
+      filterComandas,
+      setHistoryTab,
+      setKdsFilter,
+      setKdsBizFilter,
+      openRoomModal,
+      changeActiveRoom,
+      copyKdsLinkFromModal,
+      openGoogleFormModal,
+      importGoogleFormUrl,
+      openBiz2SetupModal,
+      saveBiz2Catalog,
+      closeModal
+    });
+
+    window.onload = function () {
+      document.getElementById('header-room-code').textContent = state.room;
+      document.getElementById('input-daily-rate').value = activeRate().toFixed(2);
+      initRealtimeCloud();
+      switchCajaTab('nuevo');
+      if (state.lockedKitchenMode) {
+        switchStation('cocina');
+      } else {
+        switchStation('caja');
+      }
+    };
+  </script>
+</body>
+</html>
+```
